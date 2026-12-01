@@ -1,6 +1,6 @@
 import { claudfather } from "../../content/claudfather";
 import type { ProjectBrand } from "../../content/projectPresentation";
-import { benzo } from "../../styles/palette";
+import { benzo, groundskeeper } from "../../styles/palette";
 import { photoSrc, photoSrcSet } from "../../utils/photos";
 import "./ProjectMark.css";
 
@@ -18,6 +18,17 @@ export function PillMark({ className = "project-symbol" }: { className?: string 
   );
 }
 
+/** The same sprout on the Groundskeeper page, its share card and both project lists. */
+export function SproutMark({ className = "project-symbol" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 100 100" fill="none" stroke={groundskeeper.moss} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M22 80h56M50 80V46" />
+      <path d="M50 58c-14 0-24-9-24-23 14 0 24 9 24 23Z" />
+      <path d="M50 46c0-14 10-24 24-24 0 14-10 24-24 24Z" />
+    </svg>
+  );
+}
+
 export function ClaudfatherMark({ alt, className = "cl-mark" }: { alt: string; className?: string }) {
   const { photo } = claudfather.mark;
   return <img className={className} alt={alt} width={220} height={220} sizes="(max-width: 640px) 64px, 220px" srcSet={photoSrcSet(photo)} src={photoSrc(photo)} />;
@@ -29,6 +40,7 @@ export function ProjectMark({ brand, icon, title }: { brand?: ProjectBrand; icon
   switch (brand) {
     case "claudfather": mark = <ClaudfatherMark alt="" className="project-symbol" />; break;
     case "benzo": mark = <PillMark />; break;
+    case "groundskeeper": mark = <SproutMark />; break;
     case "storydump": mark = (
       <svg className="project-symbol" viewBox="0 0 100 100" focusable="false">
         <circle cx="50" cy="50" r="32" fill="none" stroke="var(--project-accent)" strokeWidth="10" />

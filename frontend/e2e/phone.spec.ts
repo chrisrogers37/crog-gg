@@ -98,9 +98,10 @@ async function routeFixtureProject(page: Page) {
 }
 
 /**
- * Routes two projects whose buttons wear a brand on the brand's own surface:
+ * Routes three projects whose buttons wear a brand on the brand's own surface:
  * a featured card with a GitHub button, which no site's featured card has
- * yet, in Claudfather's colours, and Benzo, whose page is its own.
+ * yet, in Claudfather's colours, and Benzo and Groundskeeper, whose pages are
+ * their own.
  */
 async function routeBrandedProjects(page: Page) {
   const projects = {
@@ -122,6 +123,14 @@ async function routeBrandedProjects(page: Page) {
       url: "https://benzo.example.org/",
       github: `https://github.com/${site.github.username}/benzo`,
       technologies: ["Swift"],
+    },
+    "groundskeeper.yaml": {
+      id: "groundskeeper",
+      title: "Groundskeeper",
+      description: "A fixture.",
+      brand: "groundskeeper",
+      category: "tool",
+      url: `https://github.com/${site.github.username}/groundskeeper`,
     },
   };
   await page.route("**/content/projects/index.yaml", (route) =>
@@ -502,6 +511,20 @@ test.describe("pressed", () => {
       path: "/projects/benzo",
       route: routeBrandedProjects,
       locate: (page) => page.locator(".benzo-hero .btn-ghost"),
+      branded: true,
+    },
+    {
+      name: "Groundskeeper's filled button",
+      path: "/projects/groundskeeper",
+      route: routeBrandedProjects,
+      locate: (page) => page.locator(".gk-hero .btn-primary"),
+      branded: true,
+    },
+    {
+      name: "Groundskeeper's ghost button",
+      path: "/projects/groundskeeper",
+      route: routeBrandedProjects,
+      locate: (page) => page.locator(".gk-hero .btn-ghost"),
       branded: true,
     },
   ];

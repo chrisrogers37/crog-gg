@@ -94,6 +94,23 @@ export const benzo = {
   controlBorder: "#a9ac9c",
 } as const;
 
+/**
+ * Groundskeeper's colours. Its repo ships no brand, so these are the
+ * portfolio's own, as Dead Redux's record mark is: sage paper, moss and leaf.
+ * Its page (Groundskeeper.css), its share card and its project cards wear them.
+ */
+export const groundskeeper = {
+  paper: "#eef2e7",
+  ink: "#1b2a20", // 13:1 on paper
+  muted: "#4a5a4e", // 6.5:1 on paper
+  line: "#d2dbc8",
+  moss: "#3b7448", // the mark; paper text on it 4.9:1
+  mossDeep: "#2f5f3a", // links on light ground, 7.1:1; the filled button's hover
+  leaf: "#8fcf9f", // links on the dark theme, 9.9:1
+  softMoss: "#dde8d6", // the ghost button's hover
+  controlBorder: "#7d8f78", // 3:1 on paper
+} as const;
+
 /** Product references checked 2026-10-27; see CONTENT.md for source commits. */
 export const storydump = { paper: "#f4f1ea", ink: "#15130f", orange: "#ff5a1f", orangeDeep: "#9b3308" } as const;
 export const shuffify = { base: "#111417", ink: "#f4f6ef", lime: "#c9ed75", greenDeep: "#3c5a13" } as const;

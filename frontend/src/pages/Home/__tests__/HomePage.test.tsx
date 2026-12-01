@@ -124,9 +124,9 @@ describe("HomePage", () => {
     }
   });
 
-  it("shows the featured project, the next three and a link to them all", () => {
+  it("shows the featured project, the next five and a link to them all", () => {
     useContentStore.setState({
-      projects: ["one", "two", "three", "four", "five"].map((id) =>
+      projects: ["one", "two", "three", "four", "five", "six", "seven"].map((id) =>
         makeProject({ id, title: id, featured: id === "three" }),
       ),
     });
@@ -137,7 +137,13 @@ describe("HomePage", () => {
     const cards = [...section.querySelectorAll("a.project-row-link")].map((card) =>
       card.getAttribute("href"),
     );
-    expect(cards).toEqual(["/projects/one", "/projects/two", "/projects/four"]);
+    expect(cards).toEqual([
+      "/projects/one",
+      "/projects/two",
+      "/projects/four",
+      "/projects/five",
+      "/projects/six",
+    ]);
     expect(within(section).getByRole("link", { name: "all projects" })).toHaveAttribute(
       "href",
       "/projects",

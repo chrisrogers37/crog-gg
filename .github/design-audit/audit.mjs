@@ -58,6 +58,7 @@ const INSIGHTS = /\/_vercel\/(insights|speed-insights)\//;
 const FIXTURE_PATH = "/projects/phone-fixture";
 const CLAUDFATHER = "/projects/claudfather";
 const BENZO = "/projects/benzo";
+const GROUNDSKEEPER = "/projects/groundskeeper";
 
 const HOLDS = [
   "the API is serve.mjs's fixed JSON on both builds (/api/features, the repo and README answers; every other /api/* is a 404)",
@@ -480,9 +481,11 @@ const FAMILIES = [
   },
   { name: "benzo-filled", path: BENZO, target: (page) => page.locator(".benzo-hero .btn-primary") },
   { name: "benzo-ghost", path: BENZO, target: (page) => page.locator(".benzo-hero .btn-ghost") },
+  { name: "gk-filled", path: GROUNDSKEEPER, target: (page) => page.locator(".gk-hero .btn-primary") },
+  { name: "gk-ghost", path: GROUNDSKEEPER, target: (page) => page.locator(".gk-hero .btn-ghost") },
 ];
 // The families on a project's own page, which a site that does not list the project lacks.
-const OWN_PAGES = { [CLAUDFATHER]: "Claudfather", [BENZO]: "Benzo" };
+const OWN_PAGES = { [CLAUDFATHER]: "Claudfather", [BENZO]: "Benzo", [GROUNDSKEEPER]: "Groundskeeper" };
 
 /* The control at rest, then under a held press that ends away from it, so nothing is clicked. */
 async function pressedPair(browser, family, theme) {
