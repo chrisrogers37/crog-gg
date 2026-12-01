@@ -2,9 +2,8 @@
 id: groundskeeper
 title: Groundskeeper
 description: |
-  care for your agent environment. open-source skills that keep your agents’
-  work within reach when accounts change, sessions drop, apps restart or a
-  machine needs attention.
+  keep your agents’ work within reach. open-source skills for accounts,
+  sessions, connections and hosts.
 url: https://github.com/chrisrogers37/groundskeeper
 brand: groundskeeper
 category: ai-tools
