@@ -42,6 +42,18 @@ describe("Groundskeeper portfolio copy", () => {
     expect(groundskeeper.areas.map((area) => area.title)).toEqual(["accounts", "sessions", "connections", "hosts"]);
   });
 
+  it("names the release each route was checked on, the Claude route's three checks, and cleanup as unverified on every app", () => {
+    const { routes } = groundskeeper;
+    for (const route of routes.items) {
+      expect(route.body, route.name).toMatch(/checked on \d+\.\d+\.\d+\b/);
+    }
+    const claude = routes.items.find((route) => route.name === "Claude")?.body;
+    expect(claude).toMatch(/install, update and removal in the terminal/);
+    expect(claude).toMatch(/skill calls from a temporary load/);
+    expect(claude).toMatch(/hosts skill call in Claude Desktop/);
+    expect(routes.intro).toMatch(/applying cleanup is unverified on every app so far\./);
+  });
+
   it("pins the copy to a public commit, a date and a released version", () => {
     const { checked } = groundskeeper;
     expect(checked.commit).toMatch(/^[0-9a-f]{40}$/);
