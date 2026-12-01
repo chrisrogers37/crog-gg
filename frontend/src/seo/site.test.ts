@@ -148,6 +148,20 @@ describe("a project's own head", () => {
       mainEntityOfPage: `${SITE_URL}/projects/benzo`,
     });
   });
+
+  it("describes Groundskeeper as source code in its repo, claiming no operating system", () => {
+    const repo = "https://github.com/someone/groundskeeper";
+    const [schema] = projectMeta({
+      id: "groundskeeper", title: "Groundskeeper", description: "care for your agent environment.", url: repo,
+    }).schemas ?? [];
+    expect(schema).toMatchObject({
+      "@type": "SoftwareSourceCode",
+      name: "Groundskeeper",
+      codeRepository: repo,
+      mainEntityOfPage: `${SITE_URL}/projects/groundskeeper`,
+    });
+    expect(schema).not.toHaveProperty("operatingSystem");
+  });
 });
 
 describe("jsonLd", () => {

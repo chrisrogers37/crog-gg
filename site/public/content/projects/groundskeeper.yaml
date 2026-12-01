@@ -1,0 +1,18 @@
+# Groundskeeper - care for your agent environment
+id: groundskeeper
+title: Groundskeeper
+description: |
+  care for your agent environment. open-source skills that keep your agents’
+  work within reach when accounts change, sessions drop, apps restart or a
+  machine needs attention.
+url: https://github.com/chrisrogers37/groundskeeper
+brand: groundskeeper
+category: ai-tools
+technologies: []
+status: experimental
+# Rendered from site/groundskeeper-card.html.
+share_card:
+  path: /groundskeeper-card.png
+  width: 1200
+  height: 630
+  alt: "care for your agent environment. open-source skills for accounts, sessions, connections and hosts. an early public release."

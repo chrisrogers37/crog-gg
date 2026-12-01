@@ -1,9 +1,10 @@
 import type { CSSProperties } from "react";
-import { benzo, claudfather, deadRedux, shuffify, storydump } from "../styles/palette";
+import { benzo, claudfather, deadRedux, groundskeeper, shuffify, storydump } from "../styles/palette";
 
 /** Shared by project cards and marks. Copy and destinations stay in project YAML. */
 export const projectBrands = {
   claudfather: { surface: claudfather.charcoal, ink: claudfather.cream, accent: claudfather.orange, link: claudfather.orangeDeep, darkLink: claudfather.orange },
+  groundskeeper: { surface: groundskeeper.paper, ink: groundskeeper.ink, accent: groundskeeper.moss, link: groundskeeper.mossDeep, darkLink: groundskeeper.leaf },
   storydump: { surface: storydump.paper, ink: storydump.ink, accent: storydump.orange, link: storydump.orangeDeep, darkLink: storydump.orange },
   shuffify: { surface: shuffify.base, ink: shuffify.ink, accent: shuffify.lime, link: shuffify.greenDeep, darkLink: shuffify.lime },
   benzo: { surface: benzo.paper, ink: benzo.ink, accent: benzo.rose, link: benzo.rose, darkLink: benzo.pillLight },

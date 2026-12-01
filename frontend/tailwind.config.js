@@ -1,4 +1,4 @@
-import { primary, accent, slate, danger, claudfather, benzo } from "./src/styles/palette";
+import { primary, accent, slate, danger, claudfather, benzo, groundskeeper } from "./src/styles/palette";
 
 /** @type {import('tailwindcss').Config} */
 export default {
@@ -8,7 +8,7 @@ export default {
     extend: {
       // Color palette: single source of truth lives in src/styles/palette.ts.
       // primary = blue (brand), accent = purple, slate = neutral, danger = red, and
-      // Claudfather's and Benzo's pages' own (claudfather, benzo).
+      // Claudfather's, Benzo's and Groundskeeper's pages' own (claudfather, benzo, groundskeeper).
       colors: {
         primary,
         accent,
@@ -16,6 +16,7 @@ export default {
         danger,
         claudfather,
         benzo,
+        groundskeeper,
       },
 
       fontFamily: {

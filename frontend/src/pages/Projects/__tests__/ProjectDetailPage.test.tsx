@@ -155,6 +155,31 @@ describe("A project with a page of its own", () => {
     expect(getReadme).not.toHaveBeenCalled();
   });
 
+  it("links Groundskeeper's repo, its guides and its latest release from the project file", () => {
+    const repo = `https://github.com/${OWNER}/agent-care`;
+    const project = makeProject({ id: "groundskeeper", title: "Groundskeeper", url: repo, github: undefined });
+    useContentStore.setState({
+      projects: [project],
+      loads: { ...INITIAL.loads, projects: "ready" },
+    });
+    githubServed();
+    const getRepository = vi.spyOn(githubService, "getRepository");
+    const getReadme = vi.spyOn(githubService, "getReadme");
+    renderAt(["/projects/groundskeeper"]);
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(project.title);
+    expect(screen.getByRole("link", { name: "view on GitHub" })).toHaveAttribute("href", repo);
+    expect(screen.getByRole("link", { name: "installation guide" })).toHaveAttribute("href", `${repo}/blob/main/docs/install.md`);
+    expect(screen.getByRole("link", { name: "release downloads" })).toHaveAttribute("href", `${repo}/releases/latest`);
+    expect(screen.getByRole("link", { name: /what’s been tested/ })).toHaveAttribute("href", `${repo}/blob/main/docs/support.md`);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual(
+      expect.arrayContaining(["accounts", "sessions", "connections", "hosts"]),
+    );
+    expect(screen.queryByRole("heading", { name: /^(repository|readme)$/i })).toBeNull();
+    expect(getRepository).not.toHaveBeenCalled();
+    expect(getReadme).not.toHaveBeenCalled();
+  });
+
   it("renders that page under the breadcrumbs, and asks GitHub for nothing", () => {
     useContentStore.setState({
       projects: [
