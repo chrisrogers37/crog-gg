@@ -49,6 +49,7 @@ def test_it_reads_no_redis_and_calls_no_github(client, redis_configured):
     [
         ("auto", True, True, True),
         ("auto", False, True, False),
+        # Without Upstash, the paid endpoint refuses to run unmetered (#113), so it can't serve.
         ("auto", True, False, False),
         ("on", True, True, True),
         # on is the page's override; the answer is still what can be served.
@@ -63,22 +64,6 @@ def test_regenerate_is_served_only_with_a_key_and_upstash_and_not_off(client, mo
         patch("api.index.redis_client.is_configured", return_value=upstash),
     ):
         assert _features(client, regenerate_mode=mode).get_json()["regenerate"] is served
-
-
-def test_no_key_means_no_regenerate(client, redis_configured):
-    with patch("api.index.openai_client", None):
-        assert client.get("/api/features").get_json()["regenerate"] is False
-
-
-def test_no_upstash_means_no_regenerate(client):
-    # The paid endpoint refuses to run unmetered (#113), so it can't serve.
-    with patch("api.index.redis_client.is_configured", return_value=False):
-        assert client.get("/api/features").get_json()["regenerate"] is False
-
-
-@pytest.mark.parametrize("mode, expected", [("auto", True), ("on", True), ("off", False)])
-def test_site_yaml_can_turn_regenerate_off(client, redis_configured, mode, expected):
-    assert _features(client, regenerate_mode=mode).get_json()["regenerate"] is expected
 
 
 @pytest.mark.parametrize("mode, expected", [("auto", True), ("on", True), ("off", False)])
