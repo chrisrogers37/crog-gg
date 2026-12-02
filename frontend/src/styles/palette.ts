@@ -119,6 +119,6 @@ export const deadRedux = { page: "#0b0b0d", ink: "#eceae4", amber: "#e8b04b", am
 /**
  * Really Personal Finance's app tokens, checked 2026-12-01 (see CONTENT.md): its paper, its ink in
  * both themes, which the links take as its own buttons do, and the one orange it keeps for
- * something that needs you, here only the mark's dot.
+ * something that needs you, here only the mark's dollar sign.
  */
 export const reallyPersonalFinance = { paper: "#ecebe6", ink: "#171715", inkDark: "#eeede7", signal: "#f25c1f" } as const;
