@@ -25,8 +25,19 @@ from api._lib.site_config import CONFIG
 
 logger = logging.getLogger("crog")
 
+if CONFIG.github_mode != "off" and not CONFIG.served_repos:
+    # Once per cold start. The proxy serves only the repos the project files
+    # link, so a function bundled without them answers every panel with a 404.
+    logger.warning("github proxy serves no repo: no project file links one")
+
 GH_RATE_LIMIT_MAX = 30
 GH_RATE_LIMIT_WINDOW = 60
+
+# GitHub calls per rolling hour across all visitors, however many there are:
+# well under the 5,000 an hour GitHub allows one token.
+GH_GLOBAL_HOURLY_MAX = 1000
+GH_GLOBAL_WINDOW = 60 * 60
+GH_GLOBAL_KEY = "spend:github_hourly"
 
 
 def _gh_rate_key(visitor: Visitor, endpoint: str) -> str:
@@ -51,21 +62,26 @@ def _gh_rate_limit_or_429(endpoint: str):
 
 
 def _guard_repo_request(owner: str, repo_name: str, endpoint: str):
-    """Shared entry guard for the single-repo proxy routes: per-IP rate limit,
-    the owner, then repo-name validation. Returns an error response to
-    short-circuit on, or None to proceed.
+    """Shared entry guard for the single-repo proxy routes: the owner,
+    repo-name validation, the repos the project files link, then the per-IP
+    rate limit. Returns an error response to short-circuit on, or None to
+    proceed.
 
     Another owner gets the same generic 404 as a missing repo, before any
     GitHub call, so the proxy can't be pointed at the rest of GitHub (#189).
+    So does a repo no project file links, or one spelled another way than its
+    project file spells it: the page asks for no other, and the edge caches
+    each spelling as a URL of its own. All three come before the rate limiter,
+    so a refused request reads no Redis either.
     """
-    if (resp := _gh_rate_limit_or_429(endpoint)) is not None:
-        return resp
     if not CONFIG.allows(owner):
         return jsonify({"error": "Repository not found"}), 404
     is_valid, error_msg = validate_repo_name(repo_name)
     if not is_valid:
         return jsonify({"error": error_msg}), 400
-    return None
+    if (owner, repo_name) not in CONFIG.served_repos:
+        return jsonify({"error": "Repository not found"}), 404
+    return _gh_rate_limit_or_429(endpoint)
 
 
 def _github_unavailable(endpoint: str, repo: str, r=None, exc=None):
@@ -93,6 +109,22 @@ def _github_unavailable(endpoint: str, repo: str, r=None, exc=None):
     return jsonify({"error": "GitHub is unavailable right now"}), 503 if status in (403, 429) else 502
 
 
+def _github_get(url: str):
+    """GET ``url`` from GitHub, or None once this hour's site-wide budget is
+    spent. Each call takes a slot in the window. Fails open on a Redis error,
+    like the per-visitor limit."""
+    if rate_limit.check_and_consume({GH_GLOBAL_KEY: GH_GLOBAL_HOURLY_MAX}, GH_GLOBAL_WINDOW, fail_open=True):
+        return None
+    return requests.get(url, headers=github_headers(), timeout=GITHUB_TIMEOUT_SECONDS)
+
+
+def _github_budget_spent(endpoint: str, repo: str):
+    """The answer once the site-wide budget is spent: the body every GitHub
+    failure gets, with a 503, and a log line saying which limit it was."""
+    logger.warning("github budget spent: endpoint=%s repo=%s", endpoint, repo)
+    return jsonify({"error": "GitHub is unavailable right now"}), 503
+
+
 def _fetch_public_repo(owner: str, repo_name: str, endpoint: str):
     """Fetch an allowed owner's repo metadata, enforcing the public-only guard.
 
@@ -108,13 +140,11 @@ def _fetch_public_repo(owner: str, repo_name: str, endpoint: str):
     failure is GitHub's, not the repo's, and goes to ``_github_unavailable``.
     """
     try:
-        r = requests.get(
-            f"{GITHUB_API}/repos/{owner}/{repo_name}",
-            headers=github_headers(),
-            timeout=GITHUB_TIMEOUT_SECONDS,
-        )
+        r = _github_get(f"{GITHUB_API}/repos/{owner}/{repo_name}")
     except requests.RequestException as e:
         return None, _github_unavailable(endpoint, repo_name, exc=e)
+    if r is None:
+        return None, _github_budget_spent(endpoint, repo_name)
     if r.status_code == 404:
         return None, (jsonify({"error": "Repository not found"}), 404)
     if r.status_code != 200:
@@ -141,10 +171,12 @@ def _cdn_cached(response: Response) -> Response:
     M33). Repos change slowly, and a repo made private drops out within the
     hour. Only a 200 is marked: errors and refusals are never cached.
 
-    The CDN keys on the full URL, so a varying query string would reach the
-    function every time. The GitHub routes refuse any query string with a 400
-    before the rate limiter or GitHub is asked (_github_query_refused in
-    index.py), so a cache miss can't be bought that way.
+    The CDN keys on the full URL. The GitHub routes refuse any query string
+    with a 400 (_github_query_refused in index.py), and any repo or spelling
+    the project files don't link with a 404 (_guard_repo_request), before the
+    rate limiter or GitHub is asked. What reaches GitHub is then the linked
+    repos' misses and their uncached answers, such as a 204, and the
+    site-wide hourly window (_github_get) bounds those.
     """
     response.headers["Cache-Control"] = "public, s-maxage=3600"
     return response
@@ -166,13 +198,11 @@ def _proxy_sub_resource(
     candidates = (path,) if isinstance(path, str) else path
     for i, candidate in enumerate(candidates):
         try:
-            r = requests.get(
-                f"{GITHUB_API}/repos/{owner}/{repo_name}{candidate}",
-                headers=github_headers(),
-                timeout=GITHUB_TIMEOUT_SECONDS,
-            )
+            r = _github_get(f"{GITHUB_API}/repos/{owner}/{repo_name}{candidate}")
         except requests.RequestException as e:
             return _github_unavailable(endpoint, repo_name, exc=e)
+        if r is None:
+            return _github_budget_spent(endpoint, repo_name)
         # A 404 on any but the last candidate just means "try the next one";
         # only the final candidate's absence is the resource being missing.
         if r.status_code == 404 and i < len(candidates) - 1:
