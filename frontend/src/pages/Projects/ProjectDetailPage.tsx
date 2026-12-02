@@ -104,6 +104,9 @@ function StandardProject({ project }: { project: Project }) {
   // Its stats and README show only where the API serves them (#189 M21).
   const githubOn = useGithubOn(repo?.owner);
   const liveDemo = hasLiveDemo(project);
+  // "#" is the loader's stand-in for no url, demo or repo.
+  const visit = project.url !== "#";
+  const repoLink = !!project.github && project.github !== project.url;
   const eyebrow = [project.category, project.status].filter(Boolean).join(" · ");
 
   return (
@@ -115,23 +118,25 @@ function StandardProject({ project }: { project: Project }) {
         </p>
         <h1 className="page-headline">{project.title}</h1>
         <p className="page-sub">{project.description}</p>
-        <div className="page-ctas">
-          {project.url !== "#" && (
-            <a href={project.url} className="btn btn-primary" {...EXTERNAL}>
-              {project.url.includes("github.com") ? "view on GitHub" : "visit"}
-            </a>
-          )}
-          {liveDemo && (
-            <a href={project.demo} className="btn btn-ghost" {...EXTERNAL}>
-              Live demo
-            </a>
-          )}
-          {project.github && project.github !== project.url && (
-            <a href={project.github} className="btn btn-ghost" {...EXTERNAL}>
-              GitHub
-            </a>
-          )}
-        </div>
+        {(visit || liveDemo || repoLink) && (
+          <div className="page-ctas">
+            {visit && (
+              <a href={project.url} className="btn btn-primary" {...EXTERNAL}>
+                {project.url.includes("github.com") ? "view on GitHub" : "visit"}
+              </a>
+            )}
+            {liveDemo && (
+              <a href={project.demo} className="btn btn-ghost" {...EXTERNAL}>
+                Live demo
+              </a>
+            )}
+            {repoLink && (
+              <a href={project.github} className="btn btn-ghost" {...EXTERNAL}>
+                GitHub
+              </a>
+            )}
+          </div>
+        )}
       </header>
 
       {repo && githubOn && (

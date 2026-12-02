@@ -7,8 +7,9 @@ featured: claudfather.yaml
 
 projects:
   - claudfather.yaml
-  - groundskeeper.yaml
   - storydump.yaml
   - shuffify.yaml
-  - benzo.yaml
+  - really-personal-finance.yaml
   - dead-redux.yaml
+  - groundskeeper.yaml
+  - benzo.yaml

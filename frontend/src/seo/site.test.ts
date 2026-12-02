@@ -89,6 +89,17 @@ describe("projectMeta", () => {
       `${SITE_URL}/projects/example-app`,
     ]);
   });
+
+  it("points the schema at the project's own link, or at its page here when it has none", () => {
+    const [linked] = projectMeta(project).schemas ?? [];
+    expect(linked).toMatchObject({ "@type": "SoftwareApplication", url: "https://app.example.com" });
+    // "#" is the loader's stand-in for a project with no url, demo or repo.
+    const [unlinked] = projectMeta({ ...project, url: "#" }).schemas ?? [];
+    expect(unlinked).toMatchObject({
+      "@type": "SoftwareApplication",
+      url: `${SITE_URL}/projects/example-app`,
+    });
+  });
 });
 
 describe("a project's own head", () => {
