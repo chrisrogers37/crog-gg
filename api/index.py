@@ -576,7 +576,12 @@ def regenerate_content():
     deadline = time.monotonic() + REGEN_DEADLINE_SECONDS
     visitor = current_visitor()
 
-    data = request.get_json(silent=True)
+    try:
+        data = request.get_json(silent=True)
+    except RecursionError:
+        # json.loads raises RecursionError, not a ValueError, on a body nested
+        # too deeply, so silent=True lets it through as an HTML 500.
+        return jsonify({"success": False, "error": "Request body is nested too deeply"}), 400
     if not data:
         return jsonify({"success": False, "error": "No data provided"}), 400
     # A list, string, number or `true` passes the check above and would raise
@@ -615,7 +620,11 @@ def regenerate_content():
             return jsonify({"success": False, "error": f"Invalid section: {name}"}), 400
         if not isinstance(section_content, dict):
             return jsonify({"success": False, "error": f"content for {name} must be an object"}), 400
-        if len(_prompt_json(section_content)) > MAX_SECTION_CHARS:
+        try:
+            size = len(_prompt_json(section_content))
+        except RecursionError:
+            return jsonify({"success": False, "error": f"content for {name} is nested too deeply"}), 400
+        if size > MAX_SECTION_CHARS:
             return jsonify({"success": False, "error": f"content for {name} is too long"}), 413
 
     # Nothing to meter or spend when this deployment can't rewrite: no key, or
