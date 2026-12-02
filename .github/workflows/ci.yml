@@ -110,16 +110,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Install Playwright browsers with their system packages
-        id: browsers
-        continue-on-error: true
+      - name: Install Playwright browsers
         timeout-minutes: 8
         run: npx playwright install --with-deps chromium webkit
-
-      - name: Install Playwright browsers alone
-        if: steps.browsers.outcome != 'success'
-        timeout-minutes: 8
-        run: npx playwright install chromium webkit
 
       - name: Run E2E tests
         run: npm run test:e2e
