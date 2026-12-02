@@ -69,7 +69,9 @@ jobs:
         run: |
           npm init -y > /dev/null
           playwright=$(node -p 'require(process.env.GITHUB_WORKSPACE + "/main/frontend/package-lock.json").packages["node_modules/@playwright/test"].version')
+          echo "main's frontend/package-lock.json resolves @playwright/test to $playwright"
           npm install --no-audit --no-fund "playwright@$playwright" axe-core@4.10.0 pixelmatch@5.3.0 pngjs@7.0.0 lighthouse@13.5.0
+          npx playwright --version
 
       # The browsers land in the shared cache, where main's own @playwright/test finds them below: the step above installs
       # the Playwright version main's lockfile resolves.
