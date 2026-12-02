@@ -208,6 +208,26 @@ describe("A project with a page of its own", () => {
   });
 });
 
+describe("A standard project's links", () => {
+  const heroOf = (project: Project) => {
+    useContentStore.setState({ projects: [project], loads: { ...INITIAL.loads, projects: "ready" } });
+    renderAt([`/projects/${project.id}`]);
+    return screen.getByRole("heading", { level: 1, name: project.title }).closest("header")!;
+  };
+
+  it("puts the project's link under its description", () => {
+    const hero = heroOf(STANDARD);
+    expect(hero.querySelector(".page-ctas a")).toHaveAttribute("href", "https://sample-project.example");
+  });
+
+  it("leaves the row of links out for a project that links nowhere", () => {
+    // "#" is the loader's stand-in for a project with no url, demo or repo.
+    const hero = heroOf({ ...STANDARD, url: "#" });
+    expect(hero.querySelector(".page-ctas")).toBeNull();
+    expect(hero.querySelector("a")).toBeNull();
+  });
+});
+
 /**
  * Each project's page starts fresh: the page is keyed by project, so a crashed
  * section (or another project's figures) doesn't carry over (#196 M68).

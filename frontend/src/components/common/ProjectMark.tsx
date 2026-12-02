@@ -58,6 +58,13 @@ export function ProjectMark({ brand, icon, title }: { brand?: ProjectBrand; icon
         <circle cx="50" cy="50" r="11" fill="var(--project-accent)" /><circle cx="50" cy="50" r="3" fill="var(--project-surface)" stroke="none" />
       </svg>
     ); break;
+    case "really-personal-finance": mark = (
+      <svg className="project-symbol" viewBox="0 0 100 100" fill="none" stroke="var(--project-ink)" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" focusable="false">
+        <path d="M28 26h44a10 10 0 0 1 10 10v24a10 10 0 0 1-10 10H46l-16 14 4-14h-6a10 10 0 0 1-10-10V36a10 10 0 0 1 10-10Z" />
+        <path d="M31 57l10-9 8 6 13-13" />
+        <circle cx="80" cy="28" r="10" fill="var(--project-accent)" stroke="var(--project-surface)" />
+      </svg>
+    ); break;
     default: mark = <span className="project-initial">{icon ?? title.slice(0, 1)}</span>;
   }
   return <span className="project-mark" aria-hidden="true">{mark}</span>;

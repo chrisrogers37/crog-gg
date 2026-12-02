@@ -1,0 +1,18 @@
+# Really Personal Finance - a private command center for my money
+# No url or github: its repo is private and sign-up is by invitation, so the
+# page links nowhere.
+id: really-personal-finance
+title: Really Personal Finance
+description: |
+  know where my money stands without going to look. it pulls in every
+  account and tells me what matters on Telegram. read-only, and just for
+  me for now.
+brand: really-personal-finance
+category: web-app
+technologies:
+  - Next.js
+  - TypeScript
+  - PostgreSQL
+  - Plaid
+  - Telegram Bot API
+status: active

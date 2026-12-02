@@ -115,3 +115,10 @@ export const groundskeeper = {
 export const storydump = { paper: "#f4f1ea", ink: "#15130f", orange: "#ff5a1f", orangeDeep: "#9b3308" } as const;
 export const shuffify = { base: "#111417", ink: "#f4f6ef", lime: "#c9ed75", greenDeep: "#3c5a13" } as const;
 export const deadRedux = { page: "#0b0b0d", ink: "#eceae4", amber: "#e8b04b", amberDeep: "#815a12" } as const;
+
+/**
+ * Really Personal Finance's app tokens, checked 2026-12-01 (see CONTENT.md): its paper, its ink in
+ * both themes, which the links take as its own buttons do, and the one orange it keeps for
+ * something that needs you, here only the mark's dot.
+ */
+export const reallyPersonalFinance = { paper: "#ecebe6", ink: "#171715", inkDark: "#eeede7", signal: "#f25c1f" } as const;

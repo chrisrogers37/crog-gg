@@ -7,10 +7,15 @@ Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepac
 ### Added
 
 - Groundskeeper, an open-source skill and plugin pack for agent environments, is listed right below Claudfather on the home page and `/projects`, and has a page of its own at `/projects/groundskeeper`: example questions, its four areas (accounts, sessions, connections and hosts), how each app installs it, what to expect from an early public release, and links to its repo, installation guide, support record and release downloads. The page has its own link-preview card, and the projects page's description names it.
+- Really Personal Finance, a private, read-only command center for one person's money, is listed last on the home page and `/projects`, with a page at `/projects/really-personal-finance` that says what it does and who it's for. Its repo is private and sign-up is by invitation, so the page links nowhere. The projects page's description names it.
 
 ### Changed
 
 - The home page lists every project beside Claudfather, where it listed the next three.
+
+### Fixed
+
+- A project page with no `url`, `demo` or `github` leaves out its empty row of links, and its schema names the page, where it said "#".
 
 ## 2026-11-16
 
