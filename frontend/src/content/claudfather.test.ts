@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { claudfather } from "./claudfather";
-import { PLANNED, strings } from "../test/claudfatherRules";
+import { PLANNED } from "../test/claudfatherRules";
+import { strings } from "../test/copy";
 
 describe("Claudfather portfolio copy", () => {
   it("keeps the plain voice and leaves provider inventories to their owners", () => {
