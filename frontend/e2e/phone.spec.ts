@@ -1,7 +1,19 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Locator, Page } from "@playwright/test";
 import type { ReadmeResponse, Repository } from "../src/services/githubService";
 import { test, expect } from "./fixtures";
 import { SECTIONS, SUMMON, site } from "./site";
+
+/**
+ * The pages of their own whose hero buttons are pressed below. The Design
+ * audit (.github/design-audit/audit.mjs) reads the same list, so a new page of
+ * its own is added to own-page-buttons.json once.
+ */
+const OWN_PAGE_BUTTONS: { path: string; name: string; family: string; hero: string }[] = JSON.parse(
+  fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "own-page-buttons.json"), "utf8"),
+);
 
 /**
  * Phone E2E Tests: what a thumb needs from the pages.
@@ -499,34 +511,22 @@ test.describe("pressed", () => {
       locate: (page) => page.locator(".project-featured .btn-ghost"),
       branded: true,
     },
-    {
-      name: "Benzo's filled button",
-      path: "/projects/benzo",
-      route: routeBrandedProjects,
-      locate: (page) => page.locator(".benzo-hero .btn-primary"),
-      branded: true,
-    },
-    {
-      name: "Benzo's ghost button",
-      path: "/projects/benzo",
-      route: routeBrandedProjects,
-      locate: (page) => page.locator(".benzo-hero .btn-ghost"),
-      branded: true,
-    },
-    {
-      name: "Groundskeeper's filled button",
-      path: "/projects/groundskeeper",
-      route: routeBrandedProjects,
-      locate: (page) => page.locator(".gk-hero .btn-primary"),
-      branded: true,
-    },
-    {
-      name: "Groundskeeper's ghost button",
-      path: "/projects/groundskeeper",
-      route: routeBrandedProjects,
-      locate: (page) => page.locator(".gk-hero .btn-ghost"),
-      branded: true,
-    },
+    ...OWN_PAGE_BUTTONS.flatMap((own): Pressable[] => [
+      {
+        name: `${own.name}'s filled button`,
+        path: own.path,
+        route: routeBrandedProjects,
+        locate: (page) => page.locator(`${own.hero} .btn-primary`),
+        branded: true,
+      },
+      {
+        name: `${own.name}'s ghost button`,
+        path: own.path,
+        route: routeBrandedProjects,
+        locate: (page) => page.locator(`${own.hero} .btn-ghost`),
+        branded: true,
+      },
+    ]),
   ];
 
   for (const theme of ["light", "dark"] as const) {
