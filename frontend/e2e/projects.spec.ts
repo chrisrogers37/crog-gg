@@ -1,7 +1,6 @@
-import { test, expect } from "./fixtures";
+import { test, expect, NO_REPO_ANSWER, readmeAnswer, REPO_ANSWER, seedTheme } from "./fixtures";
 import { hasOwnPage } from "../src/content/ownPages";
 import { githubRepo, isServedOwner } from "../src/utils/projectLinks";
-import type { ReadmeResponse, Repository } from "../src/services/githubService";
 import { FEATURED, servedProjects, site } from "./site";
 
 /**
@@ -141,8 +140,10 @@ test.describe("Project Detail Page", () => {
         }
       }).observe(document, { subtree: true, childList: true, characterData: true });
     });
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
     await page.route("**/content/projects/index.yaml", async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await held;
       await route.continue();
     });
 
@@ -152,6 +153,7 @@ test.describe("Project Detail Page", () => {
     await expect(
       page.getByRole("status", { name: "Loading project" }),
     ).toBeVisible();
+    release();
     // Its own head names it, whatever its page's headline says (a project
     // with a page of its own heads it with its own line).
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 10_000 });
@@ -166,34 +168,19 @@ test.describe("Project Detail Page", () => {
 
 /**
  * The first project on the standard page that links a repo the API serves,
- * or none. A page of its own (Claudlobby's) has no GitHub panels.
+ * for a test that needs one: the test skips where no project does, or where
+ * site.yaml turns the GitHub panels off. A page of its own has no GitHub
+ * panels.
  */
-const linkedProject = async (request: import("@playwright/test").APIRequestContext) =>
-  (await servedProjects(request)).find((project) => {
+const linkedProject = async (request: import("@playwright/test").APIRequestContext) => {
+  test.skip(site.features?.github === "off", "site.yaml turns the GitHub panels off");
+  const linked = (await servedProjects(request)).find((project) => {
     const repo = githubRepo(project);
     return repo && isServedOwner(site, repo.owner) && !hasOwnPage(project.id);
   });
-
-/** GitHub's answer for a README, as the API passes it through. */
-const readmeAnswer = (text: string): ReadmeResponse => ({
-  content: Buffer.from(text).toString("base64"),
-  encoding: "base64",
-  sha: "0",
-  html_url: "https://github.com/someone/example/blob/main/README.md",
-  download_url: "https://raw.githubusercontent.com/someone/example/main/README.md",
-});
-
-/** GitHub's figures for a repo, as the API passes them through. */
-const REPO_ANSWER = {
-  stargazers_count: 12,
-  forks_count: 3,
-  watchers_count: 12,
-  open_issues_count: 1,
-  language: "Python",
-  license: { name: "MIT License", spdx_id: "MIT" },
-  pushed_at: "2026-09-30T12:00:00Z",
-  topics: [],
-} satisfies Partial<Repository>;
+  test.skip(!linked, "no project links a repo the API serves");
+  return linked!;
+};
 
 /** A README with everything that can't wrap: a wide table, a long URL, long code. */
 const WIDE_README = [
@@ -247,19 +234,13 @@ const openCodeReadme = async (
   theme: "light" | "dark",
 ) => {
   const linked = await linkedProject(request);
-  test.skip(!linked, "no project links a repo the API serves");
-  test.skip(site.features?.github === "off", "site.yaml turns the GitHub panels off");
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.addInitScript((selectedTheme) => {
-    localStorage.setItem("ui-storage", JSON.stringify({ state: { theme: selectedTheme }, version: 0 }));
-  }, theme);
+  await seedTheme(page, theme);
   await page.route("**/api/v1/github/readme/**", (route) =>
     route.fulfill({ json: readmeAnswer(CODE_README) }),
   );
-  await page.route("**/api/v1/github/repo/**", (route) =>
-    route.fulfill({ status: 503, json: { error: "not needed for README checks" } }),
-  );
-  await page.goto(`/projects/${linked!.id}`);
+  await page.route("**/api/v1/github/repo/**", (route) => route.fulfill(NO_REPO_ANSWER));
+  await page.goto(`/projects/${linked.id}`);
   await expect(page.locator("html")).toHaveClass(theme === "dark" ? /dark/ : /^$/);
 
   const fences = page.locator(".readme-code-block > code");
@@ -350,36 +331,40 @@ test.describe("README code readability", () => {
 test.describe("A deep-linked project page while /api/features answers (#189 M21)", () => {
   test("doesn't shift when the answer lands", async ({ page, request }) => {
     const linked = await linkedProject(request);
-    test.skip(!linked, "no project links a repo the API serves");
-    test.skip(site.features?.github === "off", "site.yaml turns the GitHub panels off");
 
-    // The answer takes two seconds, and GitHub never answers, so the panels'
-    // skeletons stay put and only the answer could move anything.
+    // GitHub never answers, so the panels' skeletons stay put and only the
+    // answer could move anything. The answer is held until the footer's first
+    // offset is in, so it lands while the footer is sampled.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
     let answered = false;
     await page.route("**/api/features", async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-      answered = true;
+      await held;
       await route.fulfill({ json: { regenerate: true, github: true } });
+      answered = true;
     });
+    await page.exposeFunction("answerFeatures", release);
     await page.route("**/api/v1/github/**", () => new Promise(() => {}));
-    await page.goto(`/projects/${linked!.id}`);
+    await page.goto(`/projects/${linked.id}`);
     await expect(page.locator(".project-footer")).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
-    expect(answered, "the answer was still on its way when sampling began").toBe(false);
 
     const tops = await page.evaluate(
       () =>
         new Promise<number[]>((resolve) => {
+          const { answerFeatures } = window as unknown as { answerFeatures: () => Promise<void> };
           const seen: number[] = [];
           const start = performance.now();
           const sample = () => {
             seen.push(document.querySelector<HTMLElement>(".project-footer")!.offsetTop);
+            if (seen.length === 1) void answerFeatures();
             if (performance.now() - start < 2500) requestAnimationFrame(sample);
             else resolve(seen);
           };
           requestAnimationFrame(sample);
         }),
     );
+    expect(answered, "the answer went out while the footer was sampled").toBe(true);
     expect(new Set(tops).size, `the footer's offsets: ${[...new Set(tops)].join(", ")}`).toBe(1);
   });
 });
@@ -392,8 +377,6 @@ test.describe("A project page on a phone (final UI review)", () => {
     request,
   }) => {
     const linked = await linkedProject(request);
-    test.skip(!linked, "no project links a repo the API serves");
-    test.skip(site.features?.github === "off", "site.yaml turns the GitHub panels off");
 
     let answerRepo!: () => void;
     const repoAsked = new Promise<void>((resolve) => (answerRepo = resolve));
@@ -404,7 +387,7 @@ test.describe("A project page on a phone (final UI review)", () => {
     await page.route("**/api/v1/github/readme/**", (route) =>
       route.fulfill({ json: readmeAnswer(WIDE_README) }),
     );
-    await page.goto(`/projects/${linked!.id}`);
+    await page.goto(`/projects/${linked.id}`);
 
     // The stats take the room they'll fill before they arrive, so nothing
     // below them moves when they do.
@@ -440,8 +423,6 @@ test.describe("A project page whose repo has no README", () => {
     request,
   }) => {
     const linked = await linkedProject(request);
-    test.skip(!linked, "no project links a repo the API serves");
-    test.skip(site.features?.github === "off", "site.yaml turns the GitHub panels off");
 
     // A reply with an error status is what the console logs as a failed
     // request. (Playwright's Chromium reports the 204 below as an aborted
@@ -460,7 +441,7 @@ test.describe("A project page whose repo has no README", () => {
       await route.fulfill({ status: 204 });
     });
     await page.route("**/api/v1/github/repo/**", (route) => route.fulfill({ json: REPO_ANSWER }));
-    await page.goto(`/projects/${linked!.id}`);
+    await page.goto(`/projects/${linked.id}`);
 
     const readme = page.locator("#readme");
     await expect(readme).toBeVisible();
