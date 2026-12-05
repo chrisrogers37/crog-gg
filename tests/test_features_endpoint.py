@@ -60,7 +60,7 @@ def test_it_reads_no_redis_and_calls_no_github(client, redis_configured):
 )
 def test_regenerate_is_served_only_with_a_key_and_upstash_and_not_off(client, mode, key, upstash, served):
     with (
-        patch("api.index.openai_client", MagicMock() if key else None),
+        patch("api.index.openai_client", index.openai_client if key else None),
         patch("api.index.redis_client.is_configured", return_value=upstash),
     ):
         assert _features(client, regenerate_mode=mode).get_json()["regenerate"] is served
