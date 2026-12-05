@@ -366,6 +366,7 @@ test.describe("A deep-linked project page while /api/features answers (#189 M21)
     );
     expect(answered, "the answer went out while the footer was sampled").toBe(true);
     expect(new Set(tops).size, `the footer's offsets: ${[...new Set(tops)].join(", ")}`).toBe(1);
+    await expect(page.locator("#repository"), "the page took the answer").toBeAttached();
   });
 });
 

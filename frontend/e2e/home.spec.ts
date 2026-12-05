@@ -86,8 +86,8 @@ test.describe("A shared link to a section", () => {
 
   test("to the contact section waits for the photo strip above it", async ({ page }) => {
     // showcase.yaml last of all, as on a slow network: held until every other
-    // content file has answered. And no scroll anchoring (Safari has none), so
-    // nothing but the wait keeps the section in place.
+    // content file has answered and the page is up. And no scroll anchoring
+    // (Safari has none), so nothing but the wait keeps the section in place.
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
     await page.route("**/content/showcase.yaml", async (route) => {
@@ -112,6 +112,7 @@ test.describe("A shared link to a section", () => {
     const stripIn = page.waitForResponse("**/content/showcase.yaml");
     await page.goto("/#contact");
     await Promise.all(others);
+    await expect(page.locator("#contact h2")).toBeAttached();
     release();
     await stripIn;
     await expectBelowHeader(page, "#contact h2");
