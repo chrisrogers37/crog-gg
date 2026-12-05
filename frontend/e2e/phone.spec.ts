@@ -1,6 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import type { ReadmeResponse, Repository } from "../src/services/githubService";
-import { test, expect } from "./fixtures";
+import { test, expect, readmeAnswer, REPO_ANSWER, seedTheme } from "./fixtures";
 import { SECTIONS, SUMMON, site } from "./site";
 
 /**
@@ -41,15 +40,6 @@ async function phoneAt(page: Page, width: number, isMobile: boolean) {
   if (!isMobile) await page.setViewportSize({ width, height: PHONE_HEIGHT });
 }
 
-/** GitHub's answer for a README, as the API passes it through. */
-const readmeAnswer = (text: string): ReadmeResponse => ({
-  content: Buffer.from(text).toString("base64"),
-  encoding: "base64",
-  sha: "0",
-  html_url: "https://github.com/someone/example/blob/main/README.md",
-  download_url: "https://raw.githubusercontent.com/someone/example/main/README.md",
-});
-
 const FIXTURE = "phone-fixture";
 
 /**
@@ -76,18 +66,7 @@ async function routeFixtureProject(page: Page) {
     }),
   );
   await page.route("**/api/v1/github/repo/**", (route) =>
-    route.fulfill({
-      json: {
-        stargazers_count: 12,
-        forks_count: 3,
-        watchers_count: 12,
-        open_issues_count: 1,
-        language: "TypeScript",
-        license: { name: "MIT License", spdx_id: "MIT" },
-        pushed_at: "2026-09-30T12:00:00Z",
-        topics: [],
-      } satisfies Partial<Repository>,
-    }),
+    route.fulfill({ json: { ...REPO_ANSWER, language: "TypeScript" } }),
   );
   await page.route("**/api/v1/github/readme/**", (route) =>
     route.fulfill({ json: readmeAnswer("# A README\n\nA paragraph of text.") }),
@@ -534,12 +513,7 @@ test.describe("pressed", () => {
       test(`${control.name} shows that it is pressed, and nothing for a hover, in ${theme} mode`, async ({
         page,
       }) => {
-        await page.addInitScript((selectedTheme) => {
-          localStorage.setItem(
-            "ui-storage",
-            JSON.stringify({ state: { theme: selectedTheme }, version: 0 }),
-          );
-        }, theme);
+        await seedTheme(page, theme);
         if (control.viewport) await page.setViewportSize(control.viewport);
         await control.route?.(page);
         await page.goto(control.path);

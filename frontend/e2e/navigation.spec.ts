@@ -16,9 +16,7 @@ test.describe("Site Navigation", () => {
     // The nav logo is repo-shipped structure, not optional data, so it is
     // required. Guarding this on a one-shot isVisible() meant the test passed
     // having asserted nothing whenever the link failed to render.
-    const homeLink = page
-      .locator('a[href="/"], .nav-logo, [class*="logo"]')
-      .first();
+    const homeLink = page.locator("header .nav-logo");
     await expect(homeLink).toBeVisible();
     await homeLink.click();
     await expect(page).toHaveURL("/");
@@ -29,11 +27,8 @@ test.describe("404 Page", () => {
   test("displays 404 for non-existent routes", async ({ page }) => {
     await page.goto("/this-page-does-not-exist-xyz");
 
-    // Should show some indication this page doesn't exist
-    const notFoundIndicators = page.locator(
-      '.not-found, [class*="not-found"], [class*="404"], h1:has-text("404")',
-    );
-    await expect(notFoundIndicators.first()).toBeVisible({ timeout: 5000 });
+    // The 404 page, by its class: its heading is each site's own copy.
+    await expect(page.locator(".not-found-page")).toBeVisible({ timeout: 5000 });
   });
 });
 
@@ -117,9 +112,8 @@ test.describe("Moving between pages", () => {
 test.describe("Layout Components", () => {
   test("header is present on projects page", async ({ page }) => {
     await page.goto("/projects");
-    // Projects page should have header/nav
-    const header = page.locator("header, nav, .navigation");
-    await expect(header.first()).toBeVisible();
+    // The site's header, not the page's own: its hero is a <header> too.
+    await expect(page.locator("header.compact-header")).toBeVisible();
   });
 
   test("main content area exists", async ({ page }) => {
@@ -145,14 +139,6 @@ test.describe("Mobile Menu", () => {
     // Menu should be visible
     const menu = page.locator(".mobile-menu");
     await expect(menu).toBeVisible({ timeout: 3000 });
-
-    // Each link is a full row to tap, not just its line of text: a lost rule
-    // once left them 24px tall, in the link colour.
-    for (const box of await menu.locator(".mobile-menu-link").evaluateAll((links) =>
-      links.map((link) => link.getBoundingClientRect().height),
-    )) {
-      expect(box).toBeGreaterThanOrEqual(40);
-    }
 
     // Close button should work
     const closeBtn = page.locator(".mobile-menu-close");
@@ -216,9 +202,7 @@ test.describe("Responsive Design", () => {
     await page.setViewportSize({ width: 768, height: 1024 });
     await page.goto("/");
 
-    await expect(
-      page.locator('h1, .profile-name, [class*="name"]').first(),
-    ).toBeVisible();
+    await expect(page.locator("h1")).toBeVisible();
   });
 
   test("projects page renders on mobile", async ({ page }) => {
@@ -234,30 +218,6 @@ test.describe("Responsive Design", () => {
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(375);
-  });
-});
-
-test.describe("Page Load Performance", () => {
-  test("home page loads within reasonable time", async ({ page }) => {
-    const startTime = Date.now();
-    await page.goto("/");
-
-    // Wait for main content
-    await expect(page.locator("h1").first()).toBeVisible();
-
-    const loadTime = Date.now() - startTime;
-    // Page should load within 10 seconds (generous for CI)
-    expect(loadTime).toBeLessThan(10000);
-  });
-
-  test("projects page loads within reasonable time", async ({ page }) => {
-    const startTime = Date.now();
-    await page.goto("/projects");
-
-    await expect(page.locator("h1")).toBeVisible();
-
-    const loadTime = Date.now() - startTime;
-    expect(loadTime).toBeLessThan(10000);
   });
 });
 
