@@ -1,72 +1,39 @@
 @reference "../../../index.css";
 
-/* Groundskeeper's palette lives in palette.ts; no global site-theme change. */
+/* Groundskeeper's palette lives in palette.ts; no global site-theme change.
+   styles/ownPage.css draws the page from these. */
 .gk-page {
-  display: contents;
-  --primary-color: theme("colors.groundskeeper.mossDeep");
+  --own-paper: theme("colors.groundskeeper.paper");
+  --own-ink: theme("colors.groundskeeper.ink");
+  --own-muted: theme("colors.groundskeeper.muted");
+  --own-line: theme("colors.groundskeeper.line");
+  --own-accent: theme("colors.groundskeeper.moss");
+  --own-accent-hover: theme("colors.groundskeeper.mossDeep");
+  --own-control-border: theme("colors.groundskeeper.controlBorder");
+  --own-soft: theme("colors.groundskeeper.softMoss");
+  --own-link: theme("colors.groundskeeper.mossDeep");
+  --own-dark-link: theme("colors.groundskeeper.leaf");
 }
-.dark .gk-page { --primary-color: theme("colors.groundskeeper.leaf"); }
 
-.page-hero.gk-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(160px, 1fr);
-  align-items: center;
-  gap: 2rem;
-  max-width: none;
-  padding: clamp(1.5rem, 4vw, 3rem);
-  border: 1px solid theme("colors.groundskeeper.line");
-  border-radius: 8px;
-  color: theme("colors.groundskeeper.ink");
-  background: theme("colors.groundskeeper.paper");
-  --text-color: theme("colors.groundskeeper.ink");
-  --text-color-secondary: theme("colors.groundskeeper.muted");
-  --border-color: theme("colors.groundskeeper.line");
-  --primary-color: theme("colors.groundskeeper.mossDeep");
-}
-.gk-headline {
-  margin: 1rem 0 0;
-  max-width: 22ch;
-  font-size: clamp(1.5rem, 3vw, 2rem);
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.025em;
-  text-wrap: balance;
-}
-.gk-lead { margin: 1rem 0 0; max-width: 60ch; line-height: 1.65; color: var(--text-color-secondary); }
-.gk-hero .btn-primary { color: theme("colors.groundskeeper.paper"); background: theme("colors.groundskeeper.moss"); }
-.gk-hero .btn-ghost { color: theme("colors.groundskeeper.ink"); border-color: theme("colors.groundskeeper.controlBorder"); }
-@media (hover: hover) {
-  .gk-hero .btn-primary:hover { background: theme("colors.groundskeeper.mossDeep"); }
-  .gk-hero .btn-ghost:hover { color: theme("colors.groundskeeper.ink"); background: theme("colors.groundskeeper.softMoss"); }
-}
-/* Pressed, on any screen: the hover look. The hero is paper in both themes, so
-   these outrank index.css's pressed fills, the dark theme's slate included. */
-.page-hero.gk-hero .btn-primary:active { background: theme("colors.groundskeeper.mossDeep"); }
-.page-hero.gk-hero .btn-ghost:active { color: theme("colors.groundskeeper.ink"); background: theme("colors.groundskeeper.softMoss"); }
+.page-hero.gk-hero { grid-template-columns: minmax(0, 1.6fr) minmax(160px, 1fr); }
+.gk-headline { max-width: 22ch; }
+.gk-lead { max-width: 60ch; }
 .gk-release { margin: 0.75rem 0 0; font-size: 0.875rem; line-height: 1.5; color: var(--text-color-secondary); }
 .gk-release a { text-decoration: underline; text-underline-offset: 3px; }
 .gk-mark { display: block; width: 100%; max-width: 220px; margin: auto; }
 
-.gk-page h2 { font-size: 1.5rem; font-weight: 650; line-height: 1.25; letter-spacing: -0.025em; }
-.gk-split { display: grid; grid-template-columns: 1fr 1.25fr; gap: 3rem; }
-.gk-split p, .gk-areas p, .gk-routes dd { line-height: 1.7; color: var(--text-color-secondary); }
 .gk-split h2 + p { margin: 0.75rem 0 0; }
 .gk-examples { display: grid; gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
 .gk-examples li { font-size: 1.125rem; line-height: 1.5; }
 .gk-areas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem 3rem; }
-.gk-areas section { border-top: 1px solid var(--border-color); padding-top: 1.25rem; }
-.gk-areas h2 { font-size: 1.125rem; }
-.gk-areas p { margin: 0.75rem 0 0; }
 .gk-routes { display: grid; gap: 1rem; margin: 0; }
 .gk-routes dt { font-weight: 650; }
-.gk-routes dd { margin: 0.25rem 0 0; }
+.gk-routes dd { margin: 0.25rem 0 0; line-height: 1.7; color: var(--text-color-secondary); }
 .gk-limits { padding-top: 2rem; border-top: 1px solid var(--border-color); }
 .gk-limits p + p { margin-top: 1rem; }
-.gk-text-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: 0.5rem; text-decoration: underline; text-underline-offset: 4px; }
 
 @media (max-width: 700px) {
   .page-hero.gk-hero { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
   .gk-hero .gk-mark { order: -1; width: 72px; margin: 0; }
-  .gk-split { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
   .gk-areas { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
 }

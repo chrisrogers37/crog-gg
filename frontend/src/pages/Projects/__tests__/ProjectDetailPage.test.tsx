@@ -77,6 +77,20 @@ describe("ProjectDetailPage before its project is found", () => {
     expect(hero!.querySelector("img.cl-mark")).not.toBeNull();
   });
 
+  it.each([
+    ["benzo", "benzo"],
+    ["groundskeeper", "gk"],
+  ])("stands %s's hero in its own look while it loads", (id, prefix) => {
+    renderAt([`/projects/${id}`]);
+    const loading = screen.getByRole("status", { name: /loading project/i });
+    const hero = loading.querySelector(`.${prefix}-hero`);
+    expect(hero).not.toBeNull();
+    expect(hero).toHaveAttribute("aria-hidden", "true");
+    expect(hero!.parentElement).toHaveClass(`${prefix}-page`);
+    expect(hero!.querySelector(".page-skeleton--headline")).not.toBeNull();
+    expect(hero!.querySelector(`.${prefix}-mark`)).not.toBeNull();
+  });
+
   it("offers a retry when the projects failed to load, naming the file (#190 M23)", () => {
     const reloadProjects = vi.fn();
     useContentStore.setState({
