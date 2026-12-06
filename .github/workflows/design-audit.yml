@@ -2,9 +2,14 @@ name: Design audit
 
 # Builds the chosen ref's frontend and main's, serves both the same way with the API's answers fixed, and runs the phone
 # audit on the ref's build, Lighthouse on both builds, and the ref's phone spec against main. It runs by hand: pick the
-# ref under "Use workflow from".
+# ref under "Use workflow from", and set desktop_unchanged for a branch that must not change the desktop.
 on:
   workflow_dispatch:
+    inputs:
+      desktop_unchanged:
+        description: "The branch must not change / or a project page at 1440 px"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -63,9 +68,13 @@ jobs:
         working-directory: pr/.github/design-audit
         run: |
           npm init -y > /dev/null
-          npm install --no-audit --no-fund playwright@1.58.2 axe-core@4.10.0 pixelmatch@5.3.0 pngjs@7.0.0 lighthouse@13.5.0
+          playwright=$(node -p 'require(process.env.GITHUB_WORKSPACE + "/main/frontend/package-lock.json").packages["node_modules/@playwright/test"].version')
+          echo "main's frontend/package-lock.json resolves @playwright/test to $playwright"
+          npm install --no-audit --no-fund "playwright@$playwright" axe-core@4.10.0 pixelmatch@5.3.0 pngjs@7.0.0 lighthouse@13.5.0
+          npx playwright --version
 
-      # The browsers land in the shared cache, which main's own @playwright/test (the same version) reads below.
+      # The browsers land in the shared cache, where main's own @playwright/test finds them below: the step above installs
+      # the Playwright version main's lockfile resolves.
       - name: Install Chromium and WebKit with their system packages
         id: deps
         continue-on-error: true
@@ -98,6 +107,8 @@ jobs:
         id: audit
         timeout-minutes: 30
         working-directory: pr/.github/design-audit
+        env:
+          DESKTOP_UNCHANGED: ${{ inputs.desktop_unchanged }}
         run: node audit.mjs
 
       - name: Lighthouse on main and the branch, six runs each
@@ -114,11 +125,12 @@ jobs:
         run: |
           if [ -f main/frontend/e2e/phone.spec.ts ]; then (cd main/frontend && npx playwright test e2e/phone.spec.ts --list --reporter=json > ../../out/bite-main-list.json) || true; fi
 
-      - name: Copy the phone spec and the config into main's checkout
+      - name: Copy the phone spec, its own pages' button list and the config into main's checkout
         id: bite_copy
         if: ${{ !cancelled() && steps.build_main.outcome == 'success' && hashFiles('pr/frontend/e2e/phone.spec.ts') != '' }}
         run: |
           cp pr/frontend/e2e/phone.spec.ts main/frontend/e2e/phone.spec.ts
+          cp pr/frontend/e2e/own-page-buttons.json main/frontend/e2e/own-page-buttons.json
           cp pr/frontend/playwright.config.ts main/frontend/playwright.config.ts
 
       # The config starts main's dev server and a preview of its build itself. The expected failures must not end the step.
