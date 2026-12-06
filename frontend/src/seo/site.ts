@@ -203,6 +203,17 @@ export function createSeo(site: SiteConfig) {
       sameAs: project.url,
       author: AUTHOR,
     }),
+    // An open-source pack whose repo is its home: no operating system is
+    // claimed, since what runs depends on the app it's installed in.
+    groundskeeper: (project, description, url) => ({
+      "@context": "https://schema.org",
+      "@type": "SoftwareSourceCode",
+      name: project.title,
+      description,
+      codeRepository: project.url,
+      mainEntityOfPage: url,
+      author: AUTHOR,
+    }),
   };
 
   function projectMeta(project: ProjectSummary): LandingPage {

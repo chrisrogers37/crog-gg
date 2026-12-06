@@ -1,0 +1,94 @@
+<!doctype html>
+<!--
+  Source for site/public/groundskeeper-card.png (1200x630), the link-preview card
+  of Groundskeeper's page (/projects/groundskeeper), in Groundskeeper's colours
+  (palette.ts groundskeeper: paper, ink, muted, moss, mossDeep, softMoss) and its
+  sprout mark (ProjectMark.tsx). Keep the words in step with share_card.alt in
+  site/public/content/projects/groundskeeper.yaml, then re-render from frontend/:
+  node scripts/og-image/render.mjs
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      * {
+        margin: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1200px;
+        height: 630px;
+      }
+      body {
+        background-color: #eef2e7;
+        color: #1b2a20;
+        /* Helvetica's class before system-ui, where neither Inter nor SF Pro is installed. */
+        font-family: Inter, -apple-system, "SF Pro Display", Helvetica, Arial, system-ui, sans-serif;
+        padding: 72px 80px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows: auto 1fr auto;
+        column-gap: 64px;
+      }
+      .brand {
+        font-size: 30px;
+        font-weight: 700;
+        color: #2f5f3a;
+      }
+      .words {
+        align-self: center;
+      }
+      h1,
+      .sub {
+        text-wrap: balance;
+      }
+      h1 {
+        font-size: 68px;
+        line-height: 1.04;
+        letter-spacing: -0.035em;
+        font-weight: 800;
+      }
+      .sub {
+        margin-top: 28px;
+        font-size: 30px;
+        line-height: 1.35;
+        color: #4a5a4e;
+      }
+      .mark {
+        grid-column: 2;
+        grid-row: 1 / -1;
+        align-self: center;
+        display: grid;
+        place-items: center;
+        width: 360px;
+        height: 360px;
+        border-radius: 50%;
+        background: #dde8d6;
+      }
+      .mark svg {
+        width: 250px;
+        height: 250px;
+      }
+      .foot {
+        font-size: 24px;
+        color: #4a5a4e;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="brand">Groundskeeper</div>
+    <div class="words">
+      <h1>care for your agent environment.</h1>
+      <p class="sub">open-source skills for accounts, sessions, connections and hosts. an early public release.</p>
+    </div>
+    <div class="mark">
+      <svg viewBox="0 0 100 100" fill="none" stroke="#3b7448" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M22 80h56M50 80V46" />
+        <path d="M50 58c-14 0-24-9-24-23 14 0 24 9 24 23Z" />
+        <path d="M50 46c0-14 10-24 24-24 0 14-10 24-24 24Z" />
+      </svg>
+    </div>
+    <div class="foot">github.com/chrisrogers37/groundskeeper</div>
+  </body>
+</html>

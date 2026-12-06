@@ -8,7 +8,8 @@
 //   - acceptance 3: WebKit's iPhone profiles in portrait and landscape (webkit-*.png) with the env() probe, then the
 //     same shots with iPhone 13's insets set on <html> (simulated-insets-*.png);
 //   - acceptance 6: / and a project page at 1440, light and dark, on both builds, compared pixel for pixel by
-//     compare.mjs; the gate is 0 differing pixels;
+//     compare.mjs; a gate of 0 differing pixels only when DESKTOP_UNCHANGED is "true" (the workflow's
+//     desktop_unchanged input, for a branch that must not change the desktop), and otherwise rows the report lists;
 //   - Build 3: shots of each changed item at 360 and 390 on main (before) and on the PR (after) (b3-*.png).
 // The gates fail the job, but only after every check has written its rows.
 import { spawnSync } from "node:child_process";
@@ -24,6 +25,7 @@ const OUT = resolve(process.env.OUT || join(HERE, "out"));
 const PR_ROOT = resolve(process.env.PR_ROOT || join(HERE, "..", ".."));
 const PR = (process.env.PR || "http://localhost:4180").replace(/\/+$/, "");
 const MAIN = (process.env.MAIN || "http://localhost:4181").replace(/\/+$/, "");
+const DESKTOP_UNCHANGED = process.env.DESKTOP_UNCHANGED === "true";
 const out = (name) => join(OUT, name);
 
 const AXE_DIR = dirname(createRequire(import.meta.url).resolve("axe-core"));
@@ -57,7 +59,9 @@ const SPOTIFY = /\/\/open\.spotify\.com\//;
 const INSIGHTS = /\/_vercel\/(insights|speed-insights)\//;
 const FIXTURE_PATH = "/projects/phone-fixture";
 const CLAUDFATHER = "/projects/claudfather";
-const BENZO = "/projects/benzo";
+// The pages of their own whose hero buttons are pressed: the phone spec (frontend/e2e/phone.spec.ts) reads the same
+// list, so a new page of its own is added to own-page-buttons.json once.
+const OWN_PAGE_BUTTONS = JSON.parse(readFileSync(join(PR_ROOT, "frontend/e2e/own-page-buttons.json"), "utf8"));
 
 const HOLDS = [
   "the API is serve.mjs's fixed JSON on both builds (/api/features, the repo and README answers; every other /api/* is a 404)",
@@ -84,6 +88,7 @@ const report = {
   webkit: {},
   simulated: [],
   compare: [],
+  comparePairs: 0,
   b3: [],
   files: [],
   gates: [],
@@ -478,11 +483,13 @@ const FAMILIES = [
     fixture: routeFeaturedFixture,
     target: (page) => page.locator(".project-featured .btn-ghost"),
   },
-  { name: "benzo-filled", path: BENZO, target: (page) => page.locator(".benzo-hero .btn-primary") },
-  { name: "benzo-ghost", path: BENZO, target: (page) => page.locator(".benzo-hero .btn-ghost") },
+  ...OWN_PAGE_BUTTONS.flatMap(({ path, family, hero }) => [
+    { name: `${family}-filled`, path, target: (page) => page.locator(`${hero} .btn-primary`) },
+    { name: `${family}-ghost`, path, target: (page) => page.locator(`${hero} .btn-ghost`) },
+  ]),
 ];
 // The families on a project's own page, which a site that does not list the project lacks.
-const OWN_PAGES = { [CLAUDFATHER]: "Claudfather", [BENZO]: "Benzo" };
+const OWN_PAGES = { [CLAUDFATHER]: "Claudfather", ...Object.fromEntries(OWN_PAGE_BUTTONS.map(({ path, name }) => [path, name])) };
 
 /* The control at rest, then under a held press that ends away from it, so nothing is clicked. */
 async function pressedPair(browser, family, theme) {
@@ -675,6 +682,7 @@ async function comparePhase(browser) {
       pairs.push(pair);
     }
   }
+  report.comparePairs = pairs.length;
   await writeFile(out("compare-src/pairs.json"), JSON.stringify(pairs, null, 2));
   spawnSync(process.execPath, [join(HERE, "compare.mjs")], { stdio: "inherit", env: { ...process.env, OUT } });
   report.compare = JSON.parse(await readFile(out("compare.json"), "utf8"));
@@ -813,6 +821,12 @@ function render() {
 
   lines.push("## Acceptance 6: desktop 1440, main against the PR", "");
   lines.push(
+    DESKTOP_UNCHANGED
+      ? "A gate in this run: desktop_unchanged was set, so every pair must match to the pixel."
+      : "Reported, not a gate: desktop_unchanged was not set, so the branch may change these pages at 1440 px.",
+    "",
+  );
+  lines.push(
     ...table(
       ["page", "theme", "differing pixels", "result", "diff", "note"],
       report.compare.map((result) => [result.page, result.theme, result.differing ?? "not compared", result.pass ? "pass" : "FAIL", result.differing === null ? "" : result.diff, result.note ?? ""]),
@@ -860,10 +874,10 @@ const gate = (name, pass, detail) => report.gates.push({ name, pass, detail });
 await mkdir(OUT, { recursive: true });
 const chromiumBrowser = await (async () => {
   try {
-    return await chromium.launch();
+    return await chromium.launch({ chromiumSandbox: !process.env.GITHUB_ACTIONS });
   } catch (error) {
     console.log(`Playwright's Chromium did not start (${oneLine(error, 200)}); using the runner's Chrome`);
-    return chromium.launch({ channel: "chrome" });
+    return chromium.launch({ channel: "chrome", chromiumSandbox: !process.env.GITHUB_ACTIONS });
   }
 })();
 report.browsers.chromium = chromiumBrowser.version();
@@ -897,12 +911,16 @@ gate(
     ? "the page list could not be read from the sitemap"
     : `${rows.length - failing.length} of ${rows.length} rows pass${rows.length === expectedRows ? "" : `, ${expectedRows} expected`}`,
 );
-const differing = report.compare.filter((result) => !result.pass);
-gate(
-  "Acceptance 6: / and a project page at 1440 are identical on main and the PR",
-  report.compare.length === 4 && differing.length === 0,
-  report.compare.length === 0 ? "no comparison was made" : report.compare.map((result) => `${result.page} ${result.theme}: ${result.differing ?? "not compared"}`).join("; "),
-);
+// The desktop comparison gates the run only when the branch says it leaves the desktop as it is; otherwise its rows
+// are reported, since a branch may change / or a project page at 1440 on purpose.
+if (DESKTOP_UNCHANGED) {
+  const differing = report.compare.filter((result) => !result.pass);
+  gate(
+    "Acceptance 6: / and a project page at 1440 are identical on main and the PR",
+    report.comparePairs > 0 && report.compare.length === report.comparePairs && differing.length === 0,
+    report.compare.length === 0 ? "no comparison was made" : report.compare.map((result) => `${result.page} ${result.theme}: ${result.differing ?? "not compared"}`).join("; "),
+  );
+}
 await flush();
 const verdicts = report.gates.map((entry) => `- ${entry.pass ? "PASS" : "FAIL"}: ${entry.name} (${entry.detail})`);
 console.log(verdicts.join("\n"));

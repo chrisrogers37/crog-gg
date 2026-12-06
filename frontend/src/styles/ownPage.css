@@ -1,0 +1,62 @@
+/* What Benzo's and Groundskeeper's pages of their own share (content/projectPages.ts), drawn from the custom
+   properties each page sets on its root from its palette (its own stylesheet, through theme()):
+     --own-paper, --own-ink, --own-muted, --own-line: the hero's surface, text, secondary text and rules;
+     --own-accent, --own-accent-hover: the filled button, and its fill hovered or pressed;
+     --own-control-border, --own-soft: the ghost button's border, and its fill hovered or pressed;
+     --own-link, --own-dark-link: links on the page's paper, and on the site's dark theme.
+   A page imports this before its own stylesheet, whose rules for the same elements (a heading's size, a column's
+   width) win at the same weight. */
+
+.own-page {
+  display: contents;
+  --primary-color: var(--own-link);
+}
+.dark .own-page { --primary-color: var(--own-dark-link); }
+
+.page-hero.own-hero {
+  display: grid;
+  align-items: center;
+  gap: 2rem;
+  max-width: none;
+  padding: clamp(1.5rem, 4vw, 3rem);
+  border: 1px solid var(--own-line);
+  border-radius: 8px;
+  color: var(--own-ink);
+  background: var(--own-paper);
+  --text-color: var(--own-ink);
+  --text-color-secondary: var(--own-muted);
+  --border-color: var(--own-line);
+  --primary-color: var(--own-link);
+}
+.own-headline {
+  margin: 1rem 0 0;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.own-lead { margin: 1rem 0 0; line-height: 1.65; color: var(--text-color-secondary); }
+.own-hero .btn-primary { color: var(--own-paper); background: var(--own-accent); }
+.own-hero .btn-ghost { color: var(--own-ink); border-color: var(--own-control-border); }
+@media (hover: hover) {
+  .own-hero .btn-primary:hover { background: var(--own-accent-hover); }
+  .own-hero .btn-ghost:hover { color: var(--own-ink); background: var(--own-soft); }
+}
+/* Pressed, on any screen: the hover look. The hero is paper in both themes, so
+   these outrank index.css's pressed fills, the dark theme's slate included. */
+.page-hero.own-hero .btn-primary:active { background: var(--own-accent-hover); }
+.page-hero.own-hero .btn-ghost:active { color: var(--own-ink); background: var(--own-soft); }
+
+.own-page h2 { font-size: 1.5rem; font-weight: 650; line-height: 1.25; letter-spacing: -0.025em; }
+/* A heading beside its text, and a row of sections under a rule each. */
+.own-split { display: grid; grid-template-columns: 1fr 1.25fr; gap: 3rem; }
+.own-split p, .own-ruled p { line-height: 1.7; color: var(--text-color-secondary); }
+.own-ruled section { border-top: 1px solid var(--border-color); padding-top: 1.25rem; }
+.own-ruled h2 { font-size: 1.125rem; }
+.own-ruled p { margin: 0.75rem 0 0; }
+.own-text-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: 0.5rem; text-decoration: underline; text-underline-offset: 4px; }
+
+@media (max-width: 700px) {
+  .own-split { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+}

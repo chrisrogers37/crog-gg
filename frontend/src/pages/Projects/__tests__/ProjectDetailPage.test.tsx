@@ -77,6 +77,20 @@ describe("ProjectDetailPage before its project is found", () => {
     expect(hero!.querySelector("img.cl-mark")).not.toBeNull();
   });
 
+  it.each([
+    ["benzo", "benzo"],
+    ["groundskeeper", "gk"],
+  ])("stands %s's hero in its own look while it loads", (id, prefix) => {
+    renderAt([`/projects/${id}`]);
+    const loading = screen.getByRole("status", { name: /loading project/i });
+    const hero = loading.querySelector(`.${prefix}-hero`);
+    expect(hero).not.toBeNull();
+    expect(hero).toHaveAttribute("aria-hidden", "true");
+    expect(hero!.parentElement).toHaveClass(`${prefix}-page`);
+    expect(hero!.querySelector(".page-skeleton--headline")).not.toBeNull();
+    expect(hero!.querySelector(`.${prefix}-mark`)).not.toBeNull();
+  });
+
   it("offers a retry when the projects failed to load, naming the file (#190 M23)", () => {
     const reloadProjects = vi.fn();
     useContentStore.setState({
@@ -150,6 +164,31 @@ describe("A project with a page of its own", () => {
     expect(screen.getByRole("link", { name: "installation & current limits" })).toHaveAttribute("href", `${project.url}#before-install`);
     expect(screen.getByRole("link", { name: "source on GitHub" })).toHaveAttribute("href", project.github);
     expect(screen.getByRole("link", { name: "report an issue" })).toHaveAttribute("href", `${project.github}/issues`);
+    expect(screen.queryByRole("heading", { name: /^(repository|readme)$/i })).toBeNull();
+    expect(getRepository).not.toHaveBeenCalled();
+    expect(getReadme).not.toHaveBeenCalled();
+  });
+
+  it("links Groundskeeper's repo, its guides and its latest release from the project file", () => {
+    const repo = `https://github.com/${OWNER}/agent-care`;
+    const project = makeProject({ id: "groundskeeper", title: "Groundskeeper", url: repo, github: undefined });
+    useContentStore.setState({
+      projects: [project],
+      loads: { ...INITIAL.loads, projects: "ready" },
+    });
+    githubServed();
+    const getRepository = vi.spyOn(githubService, "getRepository");
+    const getReadme = vi.spyOn(githubService, "getReadme");
+    renderAt(["/projects/groundskeeper"]);
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(project.title);
+    expect(screen.getByRole("link", { name: "view on GitHub" })).toHaveAttribute("href", repo);
+    expect(screen.getByRole("link", { name: "installation guide" })).toHaveAttribute("href", `${repo}/blob/main/docs/install.md`);
+    expect(screen.getByRole("link", { name: "release downloads" })).toHaveAttribute("href", `${repo}/releases/latest`);
+    expect(screen.getByRole("link", { name: /what’s been tested/ })).toHaveAttribute("href", `${repo}/blob/main/docs/support.md`);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual(
+      expect.arrayContaining(["accounts", "sessions", "connections", "hosts"]),
+    );
     expect(screen.queryByRole("heading", { name: /^(repository|readme)$/i })).toBeNull();
     expect(getRepository).not.toHaveBeenCalled();
     expect(getReadme).not.toHaveBeenCalled();

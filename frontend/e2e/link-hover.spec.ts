@@ -1,6 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import type { ReadmeResponse } from "../src/services/githubService";
-import { test, expect } from "./fixtures";
+import { test, expect, NO_REPO_ANSWER, readmeAnswer, seedTheme } from "./fixtures";
 import { servedProjects, site } from "./site";
 
 /**
@@ -28,15 +27,6 @@ const PHONE = { width: 390, height: 844 };
 /** A README with a link in its running text. */
 const README = "See [the docs](https://example.com/docs).";
 
-/** GitHub's answer for a README, as the API passes it through. */
-const readmeAnswer = (text: string): ReadmeResponse => ({
-  content: Buffer.from(text).toString("base64"),
-  encoding: "base64",
-  sha: "0",
-  html_url: "https://github.com/someone/example/blob/main/README.md",
-  download_url: "https://raw.githubusercontent.com/someone/example/main/README.md",
-});
-
 const FIXTURE = "hover-fixture";
 
 /**
@@ -59,9 +49,7 @@ async function routeReadmeProject(page: Page) {
       },
     }),
   );
-  await page.route("**/api/v1/github/repo/**", (route) =>
-    route.fulfill({ status: 503, json: { error: "not needed for README checks" } }),
-  );
+  await page.route("**/api/v1/github/repo/**", (route) => route.fulfill(NO_REPO_ANSWER));
   await page.route("**/api/v1/github/readme/**", (route) =>
     route.fulfill({ json: readmeAnswer(README) }),
   );
@@ -73,12 +61,7 @@ async function routeReadmeProject(page: Page) {
  */
 async function open(page: Page, theme: Theme, path: string) {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.addInitScript((selectedTheme) => {
-    localStorage.setItem(
-      "ui-storage",
-      JSON.stringify({ state: { theme: selectedTheme }, version: 0 }),
-    );
-  }, theme);
+  await seedTheme(page, theme);
   await page.goto(path);
   if (theme === "dark") await expect(page.locator("html")).toHaveClass(/dark/);
   else await expect(page.locator("html")).not.toHaveClass(/dark/);

@@ -4,9 +4,11 @@ import { hasOwnPage } from "../content/ownPages";
 import { PROJECT_BRAND_IDS } from "../content/projectPresentation";
 import type { Project } from "../types/Project";
 import { githubRepo, hasLiveDemo, isServedOwner } from "../utils/projectLinks";
-import { PLANNED, strings } from "../test/claudfatherRules";
+import { PLANNED } from "../test/claudfatherRules";
 import { shippedProjects } from "../test/content";
+import { strings } from "../test/copy";
 import { frameSrc } from "../test/csp";
+import { PROMISES, ROADMAP } from "../test/groundskeeperRules";
 
 /**
  * The add-project skill's rules (#197 M17), held by the test suite rather than
@@ -38,8 +40,8 @@ describe("the shipped projects", () => {
   });
 
   it("only link GitHub repos of an owner the API serves", (ctx) => {
-    // A page of its own (Claudfather's) shows no GitHub panels, so its repo
-    // may be anyone's.
+    // The pages of their own (ownPages.ts) show no GitHub panels, so their
+    // repos may be anyone's.
     const linked = projects.filter((project) => githubRepo(project) && !hasOwnPage(project.id));
     if (linked.length === 0) ctx.skip(); // no project links a repo
     // The API serves the public repos of github.username (and any
@@ -56,6 +58,17 @@ describe("the shipped projects", () => {
     const claudfather = projects.find((project) => project.id === "claudfather");
     if (!claudfather) ctx.skip(); // the site doesn't list Claudfather
     for (const text of strings(claudfather)) expect(text, text).not.toMatch(PLANNED);
+  });
+
+  it("say of Groundskeeper, when they list it, what its page says: no session moves, whole history, account switching or cleanup on its own, and no roadmap", (ctx) => {
+    // The cards and its page's head show the project file, so it keeps the
+    // page copy's rules; only the page's limits name the roadmap, as ideas.
+    const groundskeeper = projects.find((project) => project.id === "groundskeeper");
+    if (!groundskeeper) ctx.skip(); // the site doesn't list Groundskeeper
+    for (const text of strings(groundskeeper)) {
+      expect(text, text).not.toMatch(PROMISES);
+      expect(text, text).not.toMatch(ROADMAP);
+    }
   });
 
   it("only embed demos from hosts the CSP lets the page frame", (ctx) => {

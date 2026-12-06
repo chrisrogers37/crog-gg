@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeProject as project } from "../test/builders";
-import { githubRepo, hasLiveDemo } from "./projectLinks";
+import { githubRepo, githubUrl, hasLiveDemo } from "./projectLinks";
 
 describe("githubRepo", () => {
   it.each([
@@ -33,6 +33,12 @@ describe("githubRepo", () => {
     ["is null for a profile `url`", { url: "https://github.com/b" }, null],
   ])("%s", (_, fields, expected) => {
     expect(githubRepo(project(fields))).toEqual(expected);
+  });
+});
+
+describe("githubUrl", () => {
+  it("is the repo's address on GitHub", () => {
+    expect(githubUrl({ owner: "a", name: "one.github.io" })).toBe("https://github.com/a/one.github.io");
   });
 });
 

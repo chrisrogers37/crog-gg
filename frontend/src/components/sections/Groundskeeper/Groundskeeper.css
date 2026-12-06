@@ -1,0 +1,39 @@
+@reference "../../../index.css";
+
+/* Groundskeeper's palette lives in palette.ts; no global site-theme change.
+   styles/ownPage.css draws the page from these. */
+.gk-page {
+  --own-paper: theme("colors.groundskeeper.paper");
+  --own-ink: theme("colors.groundskeeper.ink");
+  --own-muted: theme("colors.groundskeeper.muted");
+  --own-line: theme("colors.groundskeeper.line");
+  --own-accent: theme("colors.groundskeeper.moss");
+  --own-accent-hover: theme("colors.groundskeeper.mossDeep");
+  --own-control-border: theme("colors.groundskeeper.controlBorder");
+  --own-soft: theme("colors.groundskeeper.softMoss");
+  --own-link: theme("colors.groundskeeper.mossDeep");
+  --own-dark-link: theme("colors.groundskeeper.leaf");
+}
+
+.page-hero.gk-hero { grid-template-columns: minmax(0, 1.6fr) minmax(160px, 1fr); }
+.gk-headline { max-width: 22ch; }
+.gk-lead { max-width: 60ch; }
+.gk-release { margin: 0.75rem 0 0; font-size: 0.875rem; line-height: 1.5; color: var(--text-color-secondary); }
+.gk-release a { text-decoration: underline; text-underline-offset: 3px; }
+.gk-mark { display: block; width: 100%; max-width: 220px; margin: auto; }
+
+.gk-split h2 + p { margin: 0.75rem 0 0; }
+.gk-examples { display: grid; gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+.gk-examples li { font-size: 1.125rem; line-height: 1.5; }
+.gk-areas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem 3rem; }
+.gk-routes { display: grid; gap: 1rem; margin: 0; }
+.gk-routes dt { font-weight: 650; }
+.gk-routes dd { margin: 0.25rem 0 0; line-height: 1.7; color: var(--text-color-secondary); }
+.gk-limits { padding-top: 2rem; border-top: 1px solid var(--border-color); }
+.gk-limits p + p { margin-top: 1rem; }
+
+@media (max-width: 700px) {
+  .page-hero.gk-hero { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+  .gk-hero .gk-mark { order: -1; width: 72px; margin: 0; }
+  .gk-areas { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+}
