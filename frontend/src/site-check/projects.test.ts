@@ -38,8 +38,8 @@ describe("the shipped projects", () => {
   });
 
   it("only link GitHub repos of an owner the API serves", (ctx) => {
-    // A page of its own (Claudfather's) shows no GitHub panels, so its repo
-    // may be anyone's.
+    // The pages of their own (ownPages.ts) show no GitHub panels, so their
+    // repos may be anyone's.
     const linked = projects.filter((project) => githubRepo(project) && !hasOwnPage(project.id));
     if (linked.length === 0) ctx.skip(); // no project links a repo
     // The API serves the public repos of github.username (and any
