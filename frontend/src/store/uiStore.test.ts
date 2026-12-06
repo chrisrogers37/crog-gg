@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { useUIStore } from "./uiStore";
 
 describe("uiStore", () => {
@@ -8,6 +8,12 @@ describe("uiStore", () => {
       theme: "light",
       isMobileMenuOpen: false,
     });
+  });
+
+  afterEach(() => {
+    // Whether or not a test passed: the next one gets no spy and a light page.
+    vi.restoreAllMocks();
+    document.documentElement.classList.remove("dark");
   });
 
   describe("Theme", () => {
@@ -20,8 +26,6 @@ describe("uiStore", () => {
     });
 
     it("applies the theme even when storing it throws", () => {
-      // From a light page: earlier tests leave the dark class behind.
-      document.documentElement.classList.remove("dark");
       vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
         throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
       });
@@ -31,8 +35,6 @@ describe("uiStore", () => {
         // The failed write may surface here; the page must be dark regardless.
       }
       expect(document.documentElement).toHaveClass("dark");
-      vi.restoreAllMocks();
-      document.documentElement.classList.remove("dark");
     });
 
     it("setTheme can set to system preference", () => {

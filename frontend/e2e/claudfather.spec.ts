@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { test, expect, seedTheme } from "./fixtures";
 import { claudfather as content } from "../src/content/claudfather";
 import { claudfather as palette } from "../src/styles/palette";
 import { CLAUDLOBBY_GETTING_STARTED } from "../src/content/links";
@@ -10,18 +10,13 @@ const rgb = (hex: string) =>
   `rgb(${[1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)).join(", ")})`;
 
 for (const width of [375, 768, 1440]) {
-  for (const theme of ["light", "dark"]) {
+  for (const theme of ["light", "dark"] as const) {
     test(`page, controls and anchors work at ${width}px in ${theme}`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ reducedMotion: "reduce" });
-      await page.addInitScript((selectedTheme) => {
-        localStorage.setItem(
-          "ui-storage",
-          JSON.stringify({ state: { theme: selectedTheme }, version: 0 }),
-        );
-      }, theme);
+      await seedTheme(page, theme);
       await page.goto(PAGE);
       if (theme === "dark") await expect(page.locator("html")).toHaveClass(/dark/);
       else await expect(page.locator("html")).not.toHaveClass(/dark/);
