@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { benzo } from "./benzo";
-import { strings } from "../test/claudfatherRules";
+import { strings } from "../test/copy";
 
 describe("Benzo portfolio copy", () => {
   it("has no em dashes", () => {
