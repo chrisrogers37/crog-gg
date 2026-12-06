@@ -1,11 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { groundskeeper } from "./groundskeeper";
-import { strings } from "../test/claudfatherRules";
-
-/** What the page must not promise: universal session moves, whole history, hands-off accounts or cleanup. */
-const PROMISES = /migrat|transfer|complete history|full history|automatic|unattended|on its own/i;
-/** Roadmap ideas, which only the limits' last line may name, as ideas. */
-const ROADMAP = /schedul|rebuild/i;
+import { strings } from "../test/copy";
+import { PROMISES, ROADMAP } from "../test/groundskeeperRules";
 
 describe("Groundskeeper portfolio copy", () => {
   const { limits, ...rest } = groundskeeper;
