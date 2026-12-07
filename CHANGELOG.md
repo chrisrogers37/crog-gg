@@ -2,6 +2,12 @@
 
 Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The site deploys continuously from `main`, so entries are grouped by date (US Eastern) rather than by version.
 
+## 2026-12-06
+
+### Changed
+
+- The headline on Claudfather's page reads "Run a team of AI workers.", where it was "Build a team of AI workers."
+
 ## 2026-12-01
 
 ### Added
