@@ -77,6 +77,20 @@ describe("ProjectDetailPage before its project is found", () => {
     expect(hero!.querySelector("img.cl-mark")).not.toBeNull();
   });
 
+  it.each([
+    ["benzo", "benzo"],
+    ["groundskeeper", "gk"],
+  ])("stands %s's hero in its own look while it loads", (id, prefix) => {
+    renderAt([`/projects/${id}`]);
+    const loading = screen.getByRole("status", { name: /loading project/i });
+    const hero = loading.querySelector(`.${prefix}-hero`);
+    expect(hero).not.toBeNull();
+    expect(hero).toHaveAttribute("aria-hidden", "true");
+    expect(hero!.parentElement).toHaveClass(`${prefix}-page`);
+    expect(hero!.querySelector(".page-skeleton--headline")).not.toBeNull();
+    expect(hero!.querySelector(`.${prefix}-mark`)).not.toBeNull();
+  });
+
   it("offers a retry when the projects failed to load, naming the file (#190 M23)", () => {
     const reloadProjects = vi.fn();
     useContentStore.setState({
@@ -205,6 +219,26 @@ describe("A project with a page of its own", () => {
     expect(screen.queryByRole("heading", { name: /^(repository|readme)$/i })).toBeNull();
     expect(getRepository).not.toHaveBeenCalled();
     expect(getReadme).not.toHaveBeenCalled();
+  });
+});
+
+describe("A standard project's links", () => {
+  const heroOf = (project: Project) => {
+    useContentStore.setState({ projects: [project], loads: { ...INITIAL.loads, projects: "ready" } });
+    renderAt([`/projects/${project.id}`]);
+    return screen.getByRole("heading", { level: 1, name: project.title }).closest("header")!;
+  };
+
+  it("puts the project's link under its description", () => {
+    const hero = heroOf(STANDARD);
+    expect(hero.querySelector(".page-ctas a")).toHaveAttribute("href", "https://sample-project.example");
+  });
+
+  it("leaves the row of links out for a project that links nowhere", () => {
+    // "#" is the loader's stand-in for a project with no url, demo or repo.
+    const hero = heroOf({ ...STANDARD, url: "#" });
+    expect(hero.querySelector(".page-ctas")).toBeNull();
+    expect(hero.querySelector("a")).toBeNull();
   });
 });
 

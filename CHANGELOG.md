@@ -2,10 +2,21 @@
 
 Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The site deploys continuously from `main`, so entries are grouped by date (US Eastern) rather than by version.
 
-## 2026-12-02
+## 2026-12-06
+
+### Added
+
+- Really Personal Finance, a private finance command center, is listed after Shuffify on the home page and `/projects`, with a page at `/projects/really-personal-finance` that says what it does. Its repo is private and sign-up is by invitation, so the page links nowhere. The projects page's description names it.
+
+### Changed
+
+- The headline on Claudfather's page reads "Run a team of AI workers.", where it was "Build a team of AI workers."
+- The home page and `/projects` show the projects in a new order: Claudfather first, then Storydump, Shuffify, Really Personal Finance, Dead Redux, Groundskeeper and Benzo. The projects page's description names them in that order.
+- The GitHub proxy (`/api/v1/github/repo` and `/readme`) serves only the repos the project files link, spelled as they link them. Any other name gets the 404 a missing repo gets, before the rate limiter and without calling GitHub. Its GitHub calls share a site-wide budget of 1,000 an hour, kept in Upstash with the rate limits; once that is spent, the repo panels get the proxy's 503 until a slot frees. On Vercel, the function now bundles every YAML file under `site/`, the project files included.
 
 ### Fixed
 
+- A project page with no `url`, `demo` or `github` leaves out its empty row of links, and its schema names the page, where it said "#".
 - `/api/regenerate` answers a body, or a section, nested too deeply for Python's JSON parser or encoder with its own JSON 400, where it answered an HTML 500. Like its other 400s, it comes before the cooldown and the daily caps.
 
 ## 2026-12-01

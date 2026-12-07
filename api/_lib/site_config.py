@@ -1,4 +1,5 @@
-"""Who the site is, for the API (#189): the same site/site.yaml the frontend reads.
+"""Who the site is, for the API (#189): the same site/site.yaml the frontend reads,
+and the GitHub repos its project files link.
 
 The frontend checks the file's whole shape when it builds (frontend/src/config/
 schema.ts). This reads only the keys the API uses, and names the key when one
@@ -36,6 +37,10 @@ GITHUB_NAME = re.compile(r"[A-Za-z0-9-]{1,39}")
 # when the deployment can serve it, and on and off override that (#189 M21).
 FEATURE_MODES = ("auto", "on", "off")
 
+# The repos the project pages show (frontend/src/utils/projectLinks.ts),
+# by owner and name as the project files write them.
+_REPO_LINK = re.compile(r"github\.com/([\w-]+)/([\w.-]+?)(?:\.git)?(?:[/?#]|\Z)", re.ASCII)
+
 _REQUIRED = object()
 
 
@@ -66,6 +71,9 @@ class SiteConfig:
     github_owner: str
     # Owners whose public repos the proxy serves at all, lower-cased.
     allowed_owners: frozenset[str]
+    # The (owner, name) pairs the project files link, spelled as written: the
+    # only repos the proxy serves.
+    served_repos: frozenset[tuple[str, str]]
     # The regenerate button's label, which the rewrite must leave as it is.
     button_label: str
     # The rewrite keeps one of these in the name it writes.
@@ -121,6 +129,22 @@ def _github_name(value: Any, key: str, source: Path) -> str:
     return value
 
 
+def _linked_repos(site_dir: Path, owners: frozenset[str]) -> frozenset[tuple[str, str]]:
+    """The repos the site folder's project files link, as githubRepo reads
+    them: each file's ``github`` field, or else its ``url``. A link to an
+    owner the site doesn't allow is left out."""
+    repos = set()
+    for path in sorted((site_dir / "public" / "content" / "projects").glob("*.yaml")):
+        try:
+            data = yaml.load(path.read_text(encoding="utf-8"), Loader=_Loader)
+        except (OSError, yaml.YAMLError) as exc:
+            raise SiteConfigError(f"{path}: {exc}") from exc
+        link = (data.get("github") or data.get("url")) if isinstance(data, dict) else None
+        if isinstance(link, str) and (match := _REPO_LINK.search(link)) and match.group(1).lower() in owners:
+            repos.add((match.group(1), match.group(2)))
+    return frozenset(repos)
+
+
 def _mode(data: Any, key: str, source: Path) -> str:
     mode = _at(data, key, source, None)
     if mode is None or mode == "":
@@ -131,7 +155,9 @@ def _mode(data: Any, key: str, source: Path) -> str:
 
 
 def load(path: Path = PATH) -> SiteConfig:
-    """site.yaml's keys the API reads, checked; a SiteConfigError names the key."""
+    """site.yaml's keys the API reads, checked, and the repos the project files
+    beside it link. A SiteConfigError names the key, or the project file that
+    isn't valid YAML."""
     try:
         data = yaml.load(path.read_text(encoding="utf-8"), Loader=_Loader)
     except FileNotFoundError as exc:
@@ -147,6 +173,8 @@ def load(path: Path = PATH) -> SiteConfig:
     for index, extra in enumerate(allowed):
         _github_name(extra, f"github.allowed_owners.{index}", path)
 
+    owners = frozenset(name.lower() for name in (owner, *allowed))
+
     pronouns = _at(data, "regenerate.persona.pronouns", path, None) or "they"
     if pronouns not in PRONOUN_FORMS:
         raise SiteConfigError(f"{path}: regenerate.persona.pronouns must be one of {', '.join(PRONOUN_FORMS)}")
@@ -155,7 +183,8 @@ def load(path: Path = PATH) -> SiteConfig:
         site_url=site_url,
         cors_origins=(site_url, *aliases),
         github_owner=owner,
-        allowed_owners=frozenset(name.lower() for name in (owner, *allowed)),
+        allowed_owners=owners,
+        served_repos=_linked_repos(path.parent, owners),
         button_label=_text(data, "regenerate.labels.button", path),
         name_variants=_texts(data, "regenerate.persona.name_variants", path, required=True),
         pronouns=PRONOUN_FORMS[pronouns],

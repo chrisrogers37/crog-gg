@@ -6,14 +6,14 @@ its values, since the function ships with it and a fork's edits to it must
 not turn these red (#191).
 """
 
+import glob
 import json
-from fnmatch import fnmatch
 from pathlib import Path
 
 import pytest
 
 from api._lib import site_config
-from api._lib.site_config import REPO_ROOT, SiteConfigError, load
+from api._lib.site_config import REPO_ROOT, SiteConfigError, _linked_repos, load
 
 OWNER_SITE = REPO_ROOT / "site" / "site.yaml"
 FIXTURE = REPO_ROOT / "site.example" / "site.yaml"
@@ -40,11 +40,18 @@ def test_the_tests_site_is_the_fixture():
     assert site_config.CONFIG.github_owner == "octocat"
 
 
-def test_the_function_ships_with_the_file_it_reads():
-    # Vercel bundles what the function imports; a data file only through
-    # includeFiles. Without it, every /api route fails at import.
+def test_the_function_ships_with_the_files_it_reads():
+    # Vercel bundles what the function imports; data files only through
+    # includeFiles. Without site.yaml every /api route fails at import, and
+    # without the project files the GitHub routes serve no repo. glob's
+    # recursive ** matches zero folders too, as Vercel's does.
     vercel = json.loads((REPO_ROOT / "vercel.json").read_text(encoding="utf-8"))
-    assert fnmatch("site/site.yaml", vercel["functions"]["api/index.py"]["includeFiles"])
+    pattern = vercel["functions"]["api/index.py"]["includeFiles"]
+    shipped = set(glob.glob(pattern, root_dir=REPO_ROOT, recursive=True))
+    folder = REPO_ROOT / "site" / "public" / "content" / "projects"
+    projects = {path.relative_to(REPO_ROOT).as_posix() for path in folder.glob("*.yaml")}
+    assert "site/site.yaml" in shipped
+    assert projects <= shipped
 
 
 def test_a_missing_file_says_where_vercel_needs_it(tmp_path):
@@ -146,3 +153,64 @@ def test_a_mode_of_false_is_a_mistake_not_auto(tmp_path):
     path = _with(tmp_path, "\nregenerate:\n", "\nfeatures:\n  regenerate: false\nregenerate:\n")
     with pytest.raises(SiteConfigError, match=r"features\.regenerate must be one of auto, on, off"):
         load(path)
+
+
+# --- the repos the project files link -----------------------------------------
+
+
+def _site_with_projects(tmp_path: Path, files: dict[str, str]) -> Path:
+    """A site folder whose project files are ``files``, by file name."""
+    folder = tmp_path / "public" / "content" / "projects"
+    folder.mkdir(parents=True)
+    for name, text in files.items():
+        (folder / name).write_text(text, encoding="utf-8")
+    return tmp_path
+
+
+def test_the_linked_repos_are_read_as_the_project_page_reads_them(tmp_path):
+    site = _site_with_projects(
+        tmp_path,
+        {
+            # github first, as githubRepo prefers it
+            "both.yaml": "url: https://github.com/octocat/from-url\ngithub: https://github.com/octocat/from-github\n",
+            # else url: spelled as written, without its .git
+            "url.yaml": "url: https://github.com/OctoCat/Spoon-Knife.git\n",
+            # a path after the name, and a name with a dot in it
+            "path.yaml": "github: https://github.com/octocat/dotted.name/tree/main\n",
+            # a link that isn't a repo
+            "app.yaml": "url: https://example.com/projects/app\n",
+            # the project list, which links nothing
+            "index.yaml": "featured: both.yaml\nprojects:\n  - both.yaml\n",
+        },
+    )
+    assert _linked_repos(site, frozenset({"octocat"})) == frozenset(
+        {("octocat", "from-github"), ("OctoCat", "Spoon-Knife"), ("octocat", "dotted.name")}
+    )
+
+
+def test_a_link_to_an_owner_the_site_doesnt_allow_is_left_out(tmp_path):
+    site = _site_with_projects(tmp_path, {"other.yaml": "github: https://github.com/someone-else/repo\n"})
+    assert _linked_repos(site, frozenset({"octocat"})) == frozenset()
+
+
+@pytest.mark.parametrize(
+    "link",
+    ["https://github.com/octocat/café", "|\n  https://github.com/octocat/name\n"],
+    ids=["non-ascii-name", "trailing-newline"],
+)
+def test_a_link_the_pages_pattern_doesnt_match_links_no_repo(tmp_path, link):
+    # In JavaScript, \w is ASCII and $ matches only at the very end.
+    site = _site_with_projects(tmp_path, {"project.yaml": f"github: {link}\n"})
+    assert _linked_repos(site, frozenset({"octocat"})) == frozenset()
+
+
+def test_a_project_file_that_isnt_yaml_is_named(tmp_path):
+    site = _site_with_projects(tmp_path, {"broken.yaml": "github: [unclosed\n"})
+    with pytest.raises(SiteConfigError, match=r"broken\.yaml"):
+        _linked_repos(site, frozenset({"octocat"}))
+
+
+def test_load_reads_the_project_files_beside_site_yaml(tmp_path):
+    (tmp_path / "site.yaml").write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
+    _site_with_projects(tmp_path, {"project.yaml": "github: https://github.com/octocat/hello-world\n"})
+    assert load(tmp_path / "site.yaml").served_repos == frozenset({("octocat", "hello-world")})
