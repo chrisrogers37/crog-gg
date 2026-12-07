@@ -234,7 +234,8 @@ export function createSeo(site: SiteConfig) {
               "@type": "SoftwareApplication",
               name: project.title,
               description,
-              url: project.url,
+              // "#" is the loader's stand-in for no url, demo or repo: the page is then its only address.
+              url: project.url === "#" ? absoluteUrl(path) : project.url,
               applicationCategory: "WebApplication",
               operatingSystem: "Any",
               author: AUTHOR,

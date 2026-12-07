@@ -1,5 +1,6 @@
-import { test as base, expect } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
 import type { Features } from "../src/config/features";
+import type { ReadmeResponse, Repository } from "../src/services/githubService";
 
 /**
  * The specs' `test`: every page gets an answer from GET /api/features (#189
@@ -17,3 +18,33 @@ export const test = base.extend<{ features: Features }>({
 });
 
 export { expect };
+
+/** GitHub's answer for a README, as the API passes it through. */
+export const readmeAnswer = (text: string): ReadmeResponse => ({
+  content: Buffer.from(text).toString("base64"),
+  encoding: "base64",
+  sha: "0",
+  html_url: "https://github.com/someone/example/blob/main/README.md",
+  download_url: "https://raw.githubusercontent.com/someone/example/main/README.md",
+});
+
+/** GitHub's figures for a repo, as the API passes them through. */
+export const REPO_ANSWER = {
+  stargazers_count: 12,
+  forks_count: 3,
+  watchers_count: 12,
+  open_issues_count: 1,
+  language: "Python",
+  license: { name: "MIT License", spdx_id: "MIT" },
+  pushed_at: "2026-09-30T12:00:00Z",
+  topics: [],
+} satisfies Partial<Repository>;
+
+/** The repo route's answer for a test that checks only the README. */
+export const NO_REPO_ANSWER = { status: 503, json: { error: "not needed for README checks" } };
+
+/** The page opens in `theme`: stored where the app reads it, before it loads. */
+export const seedTheme = (page: Page, theme: "light" | "dark") =>
+  page.addInitScript((selectedTheme) => {
+    localStorage.setItem("ui-storage", JSON.stringify({ state: { theme: selectedTheme }, version: 0 }));
+  }, theme);

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { OwnPageLoadingHero } from "../../common/OwnPageLoadingHero";
 import { ClaudfatherMark } from "./Hero";
 import "./Claudfather.css";
 
@@ -12,11 +13,13 @@ export function LoadingHero({ children }: { children: ReactNode }) {
   return (
     // .cl-page, as on the page itself: its colours, and not the breadcrumbs'
     // next sibling (ProjectDetailPage.css).
-    <div className="cl-page">
-      <div className="page-hero cl-hero cl-hero--loading" aria-hidden="true">
-        <div className="cl-hero-body">{children}</div>
-        <ClaudfatherMark alt="" />
-      </div>
-    </div>
+    <OwnPageLoadingHero
+      pageClass="cl-page"
+      heroClass="cl-hero cl-hero--loading"
+      bodyClass="cl-hero-body"
+      mark={<ClaudfatherMark alt="" />}
+    >
+      {children}
+    </OwnPageLoadingHero>
   );
 }

@@ -10,20 +10,37 @@ Coverage:
   - Public-repo happy paths still return 200.
   - GitHub's own failures (#195) are 502/503 "GitHub is unavailable right now"
     and are logged, rather than reading as "Repository not found".
+  - Only the repos the project files link are served, spelled as linked; any
+    other name is a 404 before the rate limiter and GitHub (#313).
+  - Every GitHub call takes a slot in a site-wide hourly window, and a full
+    window is the 503 without a GitHub call.
 
 ``requests.get`` is mocked, so no network access occurs.
 """
 
+import dataclasses
+import itertools
 import logging
 import os
 import re
 import subprocess
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 import requests
+
+# The repos these tests ask for, as project files would link them. The
+# fixture's own project files link none, and the proxy serves no other.
+_SERVED = frozenset({("octocat", name) for name in ("shuffify", "storydump", "secret", "nope")})
+
+
+@pytest.fixture(autouse=True)
+def _served(monkeypatch):
+    from api._lib import github_proxy
+
+    monkeypatch.setattr(github_proxy, "CONFIG", dataclasses.replace(github_proxy.CONFIG, served_repos=_SERVED))
 
 
 def _make_response(status_code=200, json_data=None):
@@ -110,11 +127,16 @@ def test_get_repository_makes_single_github_call(client):
 _PROXY_ROUTES = ["repo", "readme"]
 
 
+# The one-segment routes, and the ones that name the owner, as the pages do.
+_SHAPES = pytest.mark.parametrize("owner", ["", "octocat/"], ids=["one-segment", "owner"])
+
+
+@_SHAPES
 @pytest.mark.parametrize("route", _PROXY_ROUTES)
-def test_a_successful_response_is_cached_by_the_cdn(client, route):
+def test_a_successful_response_is_cached_by_the_cdn(client, route, owner):
     meta = _make_response(200, {"name": "shuffify", "private": False})
     with patch("api.index.requests.get", side_effect=_metadata_then_payload(meta)):
-        r = client.get(f"/api/v1/github/{route}/shuffify")
+        r = client.get(f"/api/v1/github/{route}/{owner}shuffify")
     assert r.status_code == 200
     assert r.headers["Cache-Control"] == "public, s-maxage=3600"
 
@@ -402,7 +424,7 @@ def test_a_full_rate_limit_window_is_a_429_before_github_is_called(client, salte
     key = _gh_rate_key(Visitor.from_ip("127.0.0.1"), endpoint)
     with patch("api.index.rate_limit.check_and_consume", return_value=key) as consume:
         with patch("api.index.requests.get") as github:
-            r = client.get(f"/api/v1/github/{route}/crog-gg")
+            r = client.get(f"/api/v1/github/{route}/shuffify")
     assert r.status_code == 429
     assert r.get_json()["error"] == "Rate limit exceeded"
     consume.assert_called_once_with({key: GH_RATE_LIMIT_MAX}, GH_RATE_LIMIT_WINDOW, fail_open=True)
@@ -464,9 +486,10 @@ def test_repo_fields_match_the_frontend_type():
     assert sorted(re.findall(r"^    (\w+)\??:", license_block, flags=re.M)) == ["name", "spdx_id"]
 
 
-def _import_request_utils(env):
+def _import(module, env):
+    """What importing ``module`` in a fresh interpreter writes to stderr."""
     return subprocess.run(
-        [sys.executable, "-c", "import api._lib.request_utils"],
+        [sys.executable, "-c", f"import {module}"],
         cwd=Path(__file__).resolve().parents[1],
         env=env,
         capture_output=True,
@@ -477,8 +500,8 @@ def _import_request_utils(env):
 
 def test_missing_token_is_logged_once_at_import():
     env = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
-    assert _import_request_utils(env).count("github token missing") == 1
-    assert "github token missing" not in _import_request_utils({**env, "GITHUB_TOKEN": "x"})
+    assert _import("api._lib.request_utils", env).count("github token missing") == 1
+    assert "github token missing" not in _import("api._lib.request_utils", {**env, "GITHUB_TOKEN": "x"})
 
 
 # --- owners (#189) ----------------------------------------------------------
@@ -494,17 +517,31 @@ def test_the_one_segment_routes_serve_the_sites_own_owner(client):
     assert get.call_args.args[0].endswith(f"/repos/{CONFIG.github_owner}/shuffify")
 
 
-def test_an_allowed_owner_is_served_by_name_whatever_its_case(client):
-    from api._lib.site_config import CONFIG
+@pytest.mark.parametrize("route", _PROXY_ROUTES)
+@pytest.mark.parametrize("path", ["OCTOCAT/shuffify", "octocat/Shuffify"], ids=["owner-case", "name-case"])
+def test_a_linked_repo_spelled_another_way_is_a_404_without_a_github_call(client, route, path):
+    # GitHub reads both spellings as the linked repo, but the page asks only
+    # for the one its project file writes.
+    with patch("api.index.requests.get") as get:
+        r = client.get(f"/api/v1/github/{route}/{path}")
+    assert r.status_code == 404
+    assert r.get_json() == {"error": "Repository not found"}
+    get.assert_not_called()
 
-    owner = CONFIG.github_owner.upper()
-    payload = {"name": "shuffify", "private": False}
-    with patch("api.index.requests.get", return_value=_make_response(200, payload)) as get:
-        repo = client.get(f"/api/v1/github/repo/{owner}/shuffify")
-        readme = client.get(f"/api/v1/github/readme/{owner}/shuffify")
-    assert repo.status_code == 200
-    assert readme.status_code == 200
-    assert all(f"/repos/{owner}/shuffify" in call.args[0] for call in get.call_args_list)
+
+@_SHAPES
+@pytest.mark.parametrize("route", _PROXY_ROUTES)
+def test_a_repo_no_project_file_links_is_a_404_before_the_rate_limiter(client, route, owner):
+    with (
+        patch("api.index.requests.get") as get,
+        patch("api.index.rate_limit.check_and_consume") as consume,
+    ):
+        r = client.get(f"/api/v1/github/{route}/{owner}crog-gg")
+    assert r.status_code == 404
+    assert r.get_json() == {"error": "Repository not found"}
+    get.assert_not_called()
+    # Before the rate limiter, so not even Redis is asked.
+    consume.assert_not_called()
 
 
 @pytest.mark.parametrize("owner", ["someone-else", "not_a.name", "x" * 40])
@@ -525,7 +562,11 @@ def test_a_look_alike_of_an_allowed_owner_is_refused(client, monkeypatch):
 
     from api._lib import github_proxy
 
-    allowed = dataclasses.replace(github_proxy.CONFIG, allowed_owners=frozenset({"kelvin"}))
+    allowed = dataclasses.replace(
+        github_proxy.CONFIG,
+        allowed_owners=frozenset({"kelvin"}),
+        served_repos=frozenset({("kelvin", "shuffify")}),
+    )
     monkeypatch.setattr(github_proxy, "CONFIG", allowed)
     payload = {"name": "shuffify", "private": False}
     with patch("api.index.requests.get", return_value=_make_response(200, payload)) as get:
@@ -586,3 +627,109 @@ def test_github_off_in_site_yaml_is_a_404_without_a_github_call(client, monkeypa
     get.assert_not_called()
     # Before the rate limiter, so not even Redis is asked.
     consume.assert_not_called()
+
+
+def test_a_proxy_with_no_repo_to_serve_says_so_once_at_import(tmp_path):
+    fixture = Path(__file__).resolve().parents[1] / "site.example"
+    env = {k: v for k, v in os.environ.items() if k != "SITE_DIR"}
+    no_repo = "github proxy serves no repo"
+    assert _import("api._lib.github_proxy", {**env, "SITE_DIR": str(fixture)}).count(no_repo) == 1
+    (tmp_path / "site.yaml").write_text((fixture / "site.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+    projects = tmp_path / "public" / "content" / "projects"
+    projects.mkdir(parents=True)
+    (projects / "project.yaml").write_text("github: https://github.com/octocat/hello-world\n", encoding="utf-8")
+    assert no_repo not in _import("api._lib.github_proxy", {**env, "SITE_DIR": str(tmp_path)})
+
+
+# --- the site-wide hourly window ---------------------------------------------
+
+
+def _site_window(answers):
+    """A check_and_consume with room in every window but the site-wide one,
+    which gives ``answers`` in turn: None for a slot, its key once full."""
+    from api._lib.github_proxy import GH_GLOBAL_KEY
+
+    answers = iter(answers)
+
+    def consume(limits, window_seconds, cost=1, fail_open=False):
+        return next(answers) if GH_GLOBAL_KEY in limits else None
+
+    return consume
+
+
+@pytest.mark.parametrize("route", _PROXY_ROUTES)
+def test_a_full_site_wide_window_is_a_503_without_a_github_call(client, caplog, route):
+    from api._lib.github_proxy import GH_GLOBAL_KEY
+
+    caplog.set_level(logging.WARNING, logger="crog")
+    with (
+        patch("api.index.rate_limit.check_and_consume", side_effect=_site_window(itertools.repeat(GH_GLOBAL_KEY))),
+        patch("api.index.requests.get") as get,
+    ):
+        r = client.get(f"/api/v1/github/{route}/octocat/shuffify")
+    assert r.status_code == 503
+    assert r.get_json() == _UNAVAILABLE
+    assert "s-maxage" not in r.headers.get("Cache-Control", "")
+    get.assert_not_called()
+    assert any(f"github budget spent: endpoint={route} repo=shuffify" in rec.getMessage() for rec in caplog.records)
+
+
+def test_a_window_that_fills_between_calls_stops_the_next_one(client):
+    from api._lib.github_proxy import GH_GLOBAL_KEY
+
+    meta = _make_response(200, {"name": "shuffify", "private": False})
+    # A slot for the metadata call, then none for the README.
+    with (
+        patch("api.index.rate_limit.check_and_consume", side_effect=_site_window([None, GH_GLOBAL_KEY])),
+        patch("api.index.requests.get", side_effect=_metadata_then_payload(meta)) as get,
+    ):
+        r = client.get("/api/v1/github/readme/octocat/shuffify")
+    assert r.status_code == 503
+    assert r.get_json() == _UNAVAILABLE
+    assert get.call_count == 1
+
+
+def test_each_github_call_takes_a_slot_in_the_site_wide_window(client):
+    from api._lib.github_proxy import GH_GLOBAL_HOURLY_MAX, GH_GLOBAL_KEY, GH_GLOBAL_WINDOW
+
+    meta = _make_response(200, {"name": "shuffify", "private": False})
+
+    def _no_readme(url, **kwargs):
+        # The repo, and a 404 for every README it might have.
+        return meta if url.endswith("/repos/octocat/shuffify") else _make_response(404, {"message": "Not Found"})
+
+    with (
+        patch("api.index.rate_limit.check_and_consume", return_value=None) as consume,
+        patch("api.index.requests.get", side_effect=_no_readme) as get,
+    ):
+        r = client.get("/api/v1/github/readme/octocat/shuffify")
+    assert r.status_code == 204
+    site_wide = [c for c in consume.call_args_list if GH_GLOBAL_KEY in c.args[0]]
+    assert get.call_count == len(site_wide) == 3
+    assert all(c == call({GH_GLOBAL_KEY: GH_GLOBAL_HOURLY_MAX}, GH_GLOBAL_WINDOW, fail_open=True) for c in site_wide)
+
+
+@pytest.mark.parametrize("route", _PROXY_ROUTES)
+def test_with_redis_down_a_linked_repo_is_still_served(client, redis_down, route):
+    meta = _make_response(200, {"name": "shuffify", "private": False})
+    with patch("api.index.requests.get", side_effect=_metadata_then_payload(meta)):
+        r = client.get(f"/api/v1/github/{route}/octocat/shuffify")
+    assert r.status_code == 200
+
+
+def test_the_site_wide_window_is_counted_in_redis_and_holds_at_its_cap(client, real_limiter, fake_upstash):
+    from api._lib import rate_limit
+    from api._lib.github_proxy import GH_GLOBAL_HOURLY_MAX, GH_GLOBAL_KEY, GH_GLOBAL_WINDOW
+
+    payload = {"name": "shuffify", "private": False}
+    with patch("api.index.requests.get", return_value=_make_response(200, payload)) as get:
+        assert client.get("/api/v1/github/repo/octocat/shuffify").status_code == 200
+        assert fake_upstash.zcard(GH_GLOBAL_KEY) == 1
+        # The rest of the hour's budget, spent by other visitors' calls.
+        rest = GH_GLOBAL_HOURLY_MAX - 1
+        assert rate_limit.check_and_consume({GH_GLOBAL_KEY: GH_GLOBAL_HOURLY_MAX}, GH_GLOBAL_WINDOW, cost=rest) is None
+        get.reset_mock()
+        r = client.get("/api/v1/github/repo/octocat/shuffify")
+    assert r.status_code == 503
+    get.assert_not_called()
+    assert fake_upstash.zcard(GH_GLOBAL_KEY) == GH_GLOBAL_HOURLY_MAX
