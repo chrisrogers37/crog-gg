@@ -36,7 +36,7 @@ Every route is in `api/index.py`. Shared helpers are in `api/_lib/`: the undersc
 - `github_proxy.py`: the proxy's helpers.
 - `rate_limit.py` and `redis_client.py`: the limiter, and the Upstash REST client.
 - `request_utils.py`: the visitor's identity and the GitHub settings.
-- `site_config.py`: the keys of `site/site.yaml` the API reads (#189): CORS origins, the GitHub owner, the button's label and the rewrite's persona and style rules. vercel.json's `includeFiles` bundles the file with the function; without it, the function fails at import, naming the fix.
+- `site_config.py`: the keys of `site/site.yaml` the API reads (#189): CORS origins, the GitHub owner, the button's label and the rewrite's persona and style rules; and the repos the project files link, which are all the GitHub proxy serves. vercel.json's `includeFiles` bundles `site/`'s YAML files with the function; without `site.yaml`, the function fails at import, naming the fix, and without the project files the proxy serves no repo and logs that once per cold start.
 
 ### /api/regenerate, gate by gate
 
@@ -71,7 +71,9 @@ Each section costs the visitor a daily slot, so send only what the page shows (#
 ### The GitHub proxy
 
 - `/api/v1/github/repo` and `/readme` serve **only public repos of allowed owners**: `github.username` and `github.allowed_owners`. `/repo/<owner>/<name>` and `/readme/<owner>/<name>` name the owner, as the project pages do; the one-segment routes mean `github.username`. Any other owner, and a private or missing repo, get the same 404 before or after GitHub is asked, so the proxy can't reveal which private repos exist (#97, #189).
+- They serve only the repos the project files link (a `github` field, or else a `url` on github.com), spelled as the files spell them. Any other name, or a linked repo spelled another way, gets the same 404, before the rate limiter and without calling GitHub.
 - Each is limited to 30 requests a minute per visitor (failing open), and a 200 is cached at Vercel's edge for an hour.
+- Every GitHub call they make takes a slot in a site-wide window of 1,000 an hour (`spend:github_hourly` in Upstash, beside the rate limits; failing open). Once it is full, a request that would call GitHub gets the 503 "GitHub is unavailable right now" until a slot frees, and the function logs `github budget spent`.
 - A public repo with no README answers `/readme` with a 204 and no body, never cached, so a project page leaves its readme section out without logging a failed request.
 - A request with a query string is a 400, before the rate limiter and without calling GitHub (`_github_query_refused`). The edge caches by full URL, so each new query string would otherwise be a miss that spends the token's quota. The page never sends one.
 - With `features.github: off` in `site.yaml`, every GitHub route answers 404, before its rate limiter and without calling GitHub (`_github_off`, an app-level gate, #189).

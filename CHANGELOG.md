@@ -12,6 +12,7 @@ Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepac
 
 - The headline on Claudfather's page reads "Run a team of AI workers.", where it was "Build a team of AI workers."
 - The home page and `/projects` show the projects in a new order: Claudfather first, then Storydump, Shuffify, Really Personal Finance, Dead Redux, Groundskeeper and Benzo. The projects page's description names them in that order.
+- The GitHub proxy (`/api/v1/github/repo` and `/readme`) serves only the repos the project files link, spelled as they link them. Any other name gets the 404 a missing repo gets, before the rate limiter and without calling GitHub. Its GitHub calls share a site-wide budget of 1,000 an hour, kept in Upstash with the rate limits; once that is spent, the repo panels get the proxy's 503 until a slot frees. On Vercel, the function now bundles every YAML file under `site/`, the project files included.
 
 ### Fixed
 
