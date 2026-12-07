@@ -19,6 +19,10 @@ export const githubRepo = (
   return match ? { owner: match[1], name: match[2] } : null;
 };
 
+/** A repo's address on GitHub, the one place the site builds it. */
+export const githubUrl = ({ owner, name }: { owner: string; name: string }): string =>
+  `https://github.com/${owner}/${name}`;
+
 /**
  * Whether the page embeds the project's demo: only when it goes somewhere
  * `url` doesn't, and isn't on github.com.

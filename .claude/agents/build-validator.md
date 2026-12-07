@@ -26,7 +26,7 @@ npm run build
 
 Run every row of the table in CONTRIBUTING.md's "Before you open a PR", from the directory each row names. That table is the one list of what CI runs:
 
-- `npm run build` type-checks only the app; the type-check row covers the unit tests and e2e too.
+- `npm run build` type-checks the app, `vite.config.ts` and `scripts/`, not the tests; the type-check row covers the unit tests and e2e too.
 - The API rows need `pip install -r requirements-dev.txt`. `conftest.py` stubs Redis, so they need no secrets.
 
 Report each failure with its first error, not only the command that failed.

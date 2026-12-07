@@ -2,7 +2,7 @@
 
 Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The site deploys continuously from `main`, so entries are grouped by date (US Eastern) rather than by version.
 
-## 2026-12-02
+## 2026-12-06
 
 ### Added
 
@@ -10,6 +10,7 @@ Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepac
 
 ### Changed
 
+- The headline on Claudfather's page reads "Run a team of AI workers.", where it was "Build a team of AI workers."
 - The home page and `/projects` show the projects in a new order: Claudfather first, then Storydump, Shuffify, Really Personal Finance, Dead Redux, Groundskeeper and Benzo. The projects page's description names them in that order.
 
 ### Fixed

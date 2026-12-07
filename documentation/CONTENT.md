@@ -122,7 +122,7 @@ The `/projects/claudlobby` compatibility route redirects to `/projects/claudfath
   - the files `site.yaml` and `index.html` name exist, and every photo at every size, and a logo for each timeline domain;
   - the music player's origin is in the CSP;
   - none of `site.yaml`'s distinctive values (the name, email, host, site name, page descriptions, social URLs and player) is typed into the code;
-  - the projects: at least one, each in a category, a supported brand or legacy emoji (or a title initial), repos of the site's owner (a project with a page of its own shows no GitHub panels, so its repo may be anyone's), Claudfather's file naming no other model provider when the site lists it, and a `frame-src` entry for an embedded demo;
+  - the projects: at least one, each in a category, a supported brand or legacy emoji (or a title initial), repos of the site's owner (a project with a page of its own shows no GitHub panels, so its repo may be anyone's), Claudfather's file naming no other model provider when the site lists it, Groundskeeper's promising no session moves, complete history, automatic account switching or unattended cleanup, and naming no scheduling or rebuilds, when the site lists it, and a `frame-src` entry for an embedded demo;
   - the About copy is at least one paragraph and, unless `features.regenerate` is `off`, ends on the sign-off that names the button (`regenerate.labels.button`);
   - each link-preview card, the site's and any project's, is a PNG at the size its head declares; where its source is in `site/`, its alt says what the card says; and neither uses an em-dash;
   - the Person schema's role matches the timeline's current one.
