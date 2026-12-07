@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { PROJECT_FILES, SECTIONS, SUMMON, bio, expectBelowHeader, named, site } from "./site";
 
@@ -8,6 +9,35 @@ import { PROJECT_FILES, SECTIONS, SUMMON, bio, expectBelowHeader, named, site } 
  * site's own sections and bio, so they pass on any site and fail only on a
  * broken one.
  */
+
+/** Turns scroll anchoring off, as Safari has none. */
+const noScrollAnchoring = (page: Page) =>
+  page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.textContent = "* { overflow-anchor: none !important; }";
+      document.head.append(style);
+    });
+  });
+
+/** Resolves once the window has stopped scrolling for half a second. */
+const scrollStopped = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        let last = window.scrollY;
+        let since = performance.now();
+        const tick = (now: number) => {
+          if (window.scrollY !== last) {
+            last = window.scrollY;
+            since = now;
+          }
+          if (now - since >= 500) resolve();
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
 
 test.describe("Home page", () => {
   test.beforeEach(async ({ page }) => {
@@ -84,23 +114,17 @@ test.describe("A shared link to a section", () => {
     await expectBelowHeader(page, `#${last.id} h2`);
   });
 
-  test("to the contact section waits for the photo strip above it", async ({ page }) => {
-    // showcase.yaml last of all, as on a slow network: held until every other
-    // content file has answered and the page is up. And no scroll anchoring
-    // (Safari has none), so nothing but the wait keeps the section in place.
+  test("to the contact section waits for the photo strip at its top", async ({ page }) => {
+    // showcase.yaml last of all, as on a slow network: answered once every
+    // other content file has and the page is up. And no scroll anchoring
+    // (Safari has none), so nothing but the wait keeps the heading in place.
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
     await page.route("**/content/showcase.yaml", async (route) => {
       await held;
       await route.continue();
     });
-    await page.addInitScript(() => {
-      document.addEventListener("DOMContentLoaded", () => {
-        const style = document.createElement("style");
-        style.textContent = "* { overflow-anchor: none !important; }";
-        document.head.append(style);
-      });
-    });
+    await noScrollAnchoring(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     const others = [
@@ -130,6 +154,54 @@ test.describe("A shared link to a section", () => {
         }),
       )
       .toBe(true);
+  });
+});
+
+test.describe("Its contact link, tapped as the page opens", () => {
+  test("lands on the photo strip, with the contact links under it and none of the player above", async ({ page }) => {
+    // A phone's first visit: the iPhone 13's screen, the site's smooth
+    // scrolling, no scroll anchoring (Safari has none), and SUMMON's answer
+    // arriving after the tap, as on a slow network.
+    let answer!: () => void;
+    const tapped = new Promise<void>((resolve) => (answer = resolve));
+    await page.route("**/api/features", async (route) => {
+      await tapped;
+      await route.fulfill({ json: { regenerate: true, github: true } });
+    });
+    await noScrollAnchoring(page);
+    await page.setViewportSize({ width: 390, height: 664 });
+    const files = [
+      "bio.yaml",
+      "timeline.yaml",
+      "showcase.yaml",
+      "projects/index.yaml",
+      ...PROJECT_FILES.map((file) => `projects/${file}`),
+    ].map((file) => page.waitForResponse(`**/content/${file}`));
+    await page.goto("/");
+    await Promise.all(files);
+    await expect(page.locator(".image-showcase")).toBeAttached();
+    const journey = () => page.evaluate(() => document.getElementById("journey")?.offsetHeight);
+    const before = await journey();
+
+    await page.locator('.page-hero a[href="#contact"]').click();
+    answer();
+    if (SUMMON) await expect(page.locator("#about .generate-btn")).toBeAttached();
+    await scrollStopped(page);
+
+    // The jump went past the journey: its skills kept their places, so it grew
+    // no taller and pushed nothing down.
+    expect(await journey()).toBe(before);
+
+    // Where it ends, once the page is still: the whole strip below the header,
+    // the contact heading under it, and none of the player above.
+    await expect(page.locator(".image-showcase")).toBeInViewport({ ratio: 1 });
+    await expectBelowHeader(page, ".image-showcase");
+    await expect(page.locator("#contact h2")).toBeInViewport();
+    if (site.music.embed) {
+      const header = (await page.locator("header.compact-header").boundingBox())!;
+      const player = (await page.locator(".spotify-embed").boundingBox())!;
+      expect(player.y + player.height).toBeLessThanOrEqual(header.y + header.height);
+    }
   });
 });
 

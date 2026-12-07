@@ -6,6 +6,9 @@ type PageSectionProps = {
   id: string;
   heading: string;
   intro?: string;
+  /** Above the heading, inside the section, so a link to the section lands
+   *  on it: the contact section's photo strip. */
+  aboveHeading?: ReactNode;
   children: ReactNode;
 };
 
@@ -13,10 +16,11 @@ type PageSectionProps = {
  * One of a page's sections (styles/page.css): an h2 that names it, an
  * optional intro, the content.
  */
-export function PageSection({ id, heading, intro, children }: PageSectionProps) {
+export function PageSection({ id, heading, intro, aboveHeading, children }: PageSectionProps) {
   const headingId = `${id}-heading`;
   return (
     <section id={id} className="page-section" aria-labelledby={headingId}>
+      {aboveHeading}
       <h2 id={headingId}>{heading}</h2>
       {intro && (
         <p className="page-lead">

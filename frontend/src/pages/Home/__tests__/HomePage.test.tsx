@@ -151,16 +151,21 @@ describe("HomePage", () => {
     );
   });
 
-  it("waits for every file above a linked section, the photo strip's too, before it scrolls", () => {
+  it("waits for every file above a linked section, the photo strip's too, and SUMMON's answer, before it scrolls", () => {
     window.history.replaceState(null, "", "/#contact");
     const scrollIntoView = vi.mocked(Element.prototype.scrollIntoView);
     scrollIntoView.mockClear();
     try {
-      // Everything in but showcase.yaml, whose strip sits above the contact section.
+      // Everything in but showcase.yaml, whose strip opens the contact section,
+      // and SUMMON's answer, whose button sits above it.
+      useUIStore.setState({ features: null });
       loaded({ timeline: "ready", projects: "ready" });
       expect(scrollIntoView).not.toHaveBeenCalled();
 
       act(() => useContentStore.setState({ showcase: [] }));
+      expect(scrollIntoView).not.toHaveBeenCalled();
+
+      act(() => useUIStore.setState({ features: { regenerate: true, github: true } }));
       expect(scrollIntoView).toHaveBeenCalledTimes(1);
       expect(scrollIntoView.mock.contexts[0]).toBe(document.getElementById("contact"));
     } finally {

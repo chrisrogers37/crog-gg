@@ -8,6 +8,10 @@ Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepac
 
 - Shuffify is now raccoon.fm. The home page, `/projects`, the projects page's description and its own page name it raccoon.fm, and the page, now at `/projects/raccoon` (`/projects/shuffify` redirects there), links [raccoon.fm](https://raccoon.fm), where it linked shuffify.app. Its description reads "find new songs, keep favorites in rotation, and choose how your Spotify playlists refresh on your schedule.", where it was "keep your Spotify playlists fresh. automatically reorder tracks and pull in songs from playlists you trust, on a schedule."
 
+### Fixed
+
+- On a phone, "say hey" lands on the photo strip with the contact links under it the first time it's tapped too, where it stopped short with the bottom of the music player above the strip. The journey's skill bubbles each keep a place from the start, so the cloud under the journey no longer grows as its entries come into view and pushes everything below it down. The strip opens the contact section, so the menu's contact link and a shared `/#contact` link land on the photos too. A link to a section waits for SUMMON's answer as well as the content files, up to 3 s.
+
 ## 2026-12-06
 
 ### Added

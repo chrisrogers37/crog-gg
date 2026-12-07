@@ -10,13 +10,13 @@ import {
   useRegenerationError,
   useShowcase,
   useTimeline,
+  useUIStore,
 } from "../../store";
 import { SEO } from "../../components/SEO";
 import { HOME_META } from "../../seo";
 import { AboutText } from "../../components/AboutText";
 import { ActionButtons } from "../../components/ActionButtons";
 import { ErrorBoundary } from "../../components/common/ErrorBoundary";
-import { ImageShowcase } from "../../components/common/ImageShowcase";
 import { LoadError } from "../../components/common/LoadError";
 import { PageSection } from "../../components/common/PageSection";
 import { useSectionMenu } from "../../components/layout/MobileMenu/sectionMenu";
@@ -103,18 +103,23 @@ function HomeContent() {
   const showcase = useShowcase();
   const loadContent = useContentStore((s) => s.loadContent);
   const reloadTimeline = useContentStore((s) => s.reloadTimeline);
+  const answered = useUIStore((s) => s.features !== null);
 
   // Before the early returns, so the menu lists the sections while loading.
   useSectionMenu(MENU_SECTIONS);
 
-  // A link to a section (/#music) lands on it once every file above it is in:
-  // until then, the sections it sits under are still growing. The photo strip
-  // is above the contact section.
+  // A link to a section (/#music) lands on it once every file above it is in
+  // and SUMMON has its answer, since its button sits under the About text:
+  // until then, the sections it sits under are still growing. One followed
+  // before then (the hero's, tapped as the page opens) is made again once they
+  // are. The photo strip opens the contact section: in before the jump, it
+  // doesn't push the heading down after it.
   useScrollToHash(
     bioLoad === "ready" &&
       timelineLoad !== "loading" &&
       projectsLoad !== "loading" &&
-      showcase !== null,
+      showcase !== null &&
+      answered,
   );
 
   if (bioLoad === "loading" || !bio) {
@@ -200,7 +205,6 @@ function HomeContent() {
         </PageSection>
       ))}
 
-      <ImageShowcase />
       <ContactCTA />
     </div>
   );
