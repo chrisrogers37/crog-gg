@@ -161,6 +161,9 @@ describe("HomePage", () => {
       expect(scrollIntoView).not.toHaveBeenCalled();
 
       act(() => useContentStore.setState({ showcase: [] }));
+      expect(scrollIntoView).not.toHaveBeenCalled();
+
+      act(() => useUIStore.setState({ features: { regenerate: true, github: true } }));
       expect(scrollIntoView).toHaveBeenCalledTimes(1);
       expect(scrollIntoView.mock.contexts[0]).toBe(document.getElementById("contact"));
     } finally {

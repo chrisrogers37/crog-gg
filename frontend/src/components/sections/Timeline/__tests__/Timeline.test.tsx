@@ -155,4 +155,11 @@ describe("Timeline", () => {
     const icons = document.querySelectorAll(".timeline-icon");
     expect(icons.length).toBeGreaterThan(0);
   });
+
+  it("lays out every skill from the start, those of entries not yet in view hidden", () => {
+    render(<Timeline data={mockData} />);
+    expect(screen.getByText("python")).toHaveStyle({ visibility: "visible" });
+    expect(screen.getByText("llms")).toHaveStyle({ visibility: "hidden" });
+    expect(screen.getByText("sql")).toHaveStyle({ visibility: "hidden" });
+  });
 });
