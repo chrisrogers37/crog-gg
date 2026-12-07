@@ -2,6 +2,12 @@
 
 Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The site deploys continuously from `main`, so entries are grouped by date (US Eastern) rather than by version.
 
+## 2026-12-07
+
+### Fixed
+
+- On a phone, "say hey" lands on the photo strip with the contact links under it the first time it's tapped too, where it stopped short with the bottom of the music player above the strip. The journey's skill bubbles each keep a place from the start, so the cloud under the journey no longer grows as its entries come into view and pushes everything below it down. The strip opens the contact section, so the menu's contact link and a shared `/#contact` link land on the photos too. A link to a section waits for SUMMON's answer as well as the content files, up to 3 s.
+
 ## 2026-12-06
 
 ### Added

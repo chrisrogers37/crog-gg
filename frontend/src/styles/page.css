@@ -10,7 +10,10 @@
   padding: 1.5rem 0 4rem;
   display: flex;
   flex-direction: column;
-  gap: 4.5rem;
+  /* The space between sections. The photo strip keeps it from the contact
+     heading under it (ImageShowcase.css). */
+  --page-gap: 4.5rem;
+  gap: var(--page-gap);
   color: var(--text-color);
 }
 
@@ -201,7 +204,7 @@
 @media (max-width: 768px) {
   .page {
     padding-top: 0;
-    gap: 3.5rem;
+    --page-gap: 3.5rem;
   }
 
   .page-hero {

@@ -151,12 +151,13 @@ describe("HomePage", () => {
     );
   });
 
-  it("waits for every file above a linked section, the photo strip's too, before it scrolls", () => {
+  it("waits for every file above a linked section, the photo strip's too, and SUMMON's answer, before it scrolls", () => {
     window.history.replaceState(null, "", "/#contact");
     const scrollIntoView = vi.mocked(Element.prototype.scrollIntoView);
     scrollIntoView.mockClear();
     try {
-      // Everything in but showcase.yaml, whose strip sits above the contact section.
+      // Everything in but showcase.yaml, whose strip opens the contact section,
+      // and SUMMON's answer, whose button sits above it.
       loaded({ timeline: "ready", projects: "ready" });
       expect(scrollIntoView).not.toHaveBeenCalled();
 

@@ -114,10 +114,10 @@ test.describe("A shared link to a section", () => {
     await expectBelowHeader(page, `#${last.id} h2`);
   });
 
-  test("to the contact section waits for the photo strip above it", async ({ page }) => {
-    // showcase.yaml last of all, as on a slow network: held until every other
-    // content file has answered and the page is up. And no scroll anchoring
-    // (Safari has none), so nothing but the wait keeps the section in place.
+  test("to the contact section waits for the photo strip at its top", async ({ page }) => {
+    // showcase.yaml last of all, as on a slow network: answered once every
+    // other content file has and the page is up. And no scroll anchoring
+    // (Safari has none), so nothing but the wait keeps the heading in place.
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
     await page.route("**/content/showcase.yaml", async (route) => {
