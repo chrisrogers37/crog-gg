@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures";
-import { SECTIONS, SUMMON, bio, expectBelowHeader, named, site } from "./site";
+import { PROJECT_FILES, SECTIONS, SUMMON, bio, expectBelowHeader, named, site } from "./site";
 
 /**
  * Home page E2E tests: the owner's page, one column (the redesign).
@@ -85,10 +85,13 @@ test.describe("A shared link to a section", () => {
   });
 
   test("to the contact section waits for the photo strip above it", async ({ page }) => {
-    // showcase.yaml last of all, as on a slow network. And no scroll anchoring
+    // showcase.yaml last of all, as on a slow network: held until every other
+    // content file has answered and the page is up. And no scroll anchoring
     // (Safari has none), so nothing but the wait keeps the section in place.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
     await page.route("**/content/showcase.yaml", async (route) => {
-      await new Promise((done) => setTimeout(done, 1500));
+      await held;
       await route.continue();
     });
     await page.addInitScript(() => {
@@ -100,8 +103,17 @@ test.describe("A shared link to a section", () => {
     });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ reducedMotion: "reduce" });
+    const others = [
+      "bio.yaml",
+      "timeline.yaml",
+      "projects/index.yaml",
+      ...PROJECT_FILES.map((file) => `projects/${file}`),
+    ].map((file) => page.waitForResponse(`**/content/${file}`));
     const stripIn = page.waitForResponse("**/content/showcase.yaml");
     await page.goto("/#contact");
+    await Promise.all(others);
+    await expect(page.locator("#contact h2")).toBeAttached();
+    release();
     await stripIn;
     await expectBelowHeader(page, "#contact h2");
 

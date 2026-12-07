@@ -16,12 +16,13 @@ of presses must not all get through a cooldown meant to admit one, and a press
 the site-wide budget refuses must not spend the visitor's own slots.
 
 They must patch over conftest's autouse ``_hermetic_rate_limit``, which stubs
-the very primitives under test.
+the very primitives under test. Its autouse ``_no_real_openai`` fails a test
+that calls the paid API, at teardown, even when the handler swallowed the call.
 """
 
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -59,28 +60,16 @@ def metering_broken(request):
     request.getfixturevalue(request.param)
 
 
-@pytest.fixture
-def no_openai():
-    """Any call to the paid API fails the test loudly: every request these
-    tests send must be refused before it gets that far."""
-    fake = MagicMock()
-    fake.chat.completions.create.side_effect = AssertionError("OpenAI called for a request that should be refused")
-    with patch("api.index.openai_client", fake):
-        yield fake
-
-
-def test_outage_returns_503_and_spends_nothing(client, metering_broken, no_openai):
+def test_outage_returns_503_and_spends_nothing(client, metering_broken):
     r = client.post("/api/regenerate", json=_BODY)
     assert r.status_code == 503
     assert r.get_json()["error"] == "regeneration temporarily unavailable"
-    no_openai.chat.completions.create.assert_not_called()
 
 
-def test_outage_blocks_every_section_of_a_multi_section_request(client, metering_broken, no_openai, notes_section):
+def test_outage_blocks_every_section_of_a_multi_section_request(client, metering_broken, notes_section):
     # The handler fans out one paid call per section; none may start.
     r = client.post("/api/regenerate", json={"sections": {"about": {"bio": "hi"}, "notes": {"entries": []}}})
     assert r.status_code == 503
-    no_openai.chat.completions.create.assert_not_called()
 
 
 def test_free_github_gate_still_falls_open(metering_broken):
@@ -130,7 +119,7 @@ def test_parallel_presses_get_one_200_and_429s_for_the_rest(client, fake_openai,
     model.chat.completions.create.assert_called_once()
 
 
-def test_site_wide_ceiling_refuses_without_spending_the_visitors_slots(client, real_limiter, fake_upstash, no_openai):
+def test_site_wide_ceiling_refuses_without_spending_the_visitors_slots(client, real_limiter, fake_upstash):
     # Spending them would let a budget outage use up every visitor's day as
     # they kept pressing (#194 M11, M14).
     budget = {REGEN_GLOBAL_KEY: REGEN_GLOBAL_DAILY_MAX}
@@ -139,4 +128,3 @@ def test_site_wide_ceiling_refuses_without_spending_the_visitors_slots(client, r
     assert r.status_code == 503
     assert r.get_json()["error"] == "daily regeneration budget reached"
     assert fake_upstash.zcard(_regen_daily_key(Visitor.from_ip("127.0.0.1"))) == 0
-    no_openai.chat.completions.create.assert_not_called()

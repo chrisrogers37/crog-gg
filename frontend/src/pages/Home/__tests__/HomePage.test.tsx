@@ -124,9 +124,9 @@ describe("HomePage", () => {
     }
   });
 
-  it("shows the featured project, the next five and a link to them all", () => {
+  it("shows the featured project, the next six and a link to them all", () => {
     useContentStore.setState({
-      projects: ["one", "two", "three", "four", "five", "six", "seven"].map((id) =>
+      projects: ["one", "two", "three", "four", "five", "six", "seven", "eight"].map((id) =>
         makeProject({ id, title: id, featured: id === "three" }),
       ),
     });
@@ -143,6 +143,7 @@ describe("HomePage", () => {
       "/projects/four",
       "/projects/five",
       "/projects/six",
+      "/projects/seven",
     ]);
     expect(within(section).getByRole("link", { name: "all projects" })).toHaveAttribute(
       "href",

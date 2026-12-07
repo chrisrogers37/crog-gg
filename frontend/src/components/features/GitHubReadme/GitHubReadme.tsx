@@ -13,6 +13,7 @@ import {
   githubService,
   type Readme,
 } from "../../../services/githubService";
+import { githubUrl } from "../../../utils/projectLinks";
 import {
   isLocalDevUrl,
   readmeHref,
@@ -135,7 +136,7 @@ export function GitHubReadme({
       <div className={`card github-readme empty ${className}`}>
         <p className="readme-empty-message">{error}</p>
         <a
-          href={`https://github.com/${owner}/${repoName}`}
+          href={githubUrl({ owner, name: repoName })}
           target="_blank"
           rel="noopener noreferrer"
           className="readme-github-link"
