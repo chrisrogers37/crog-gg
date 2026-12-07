@@ -37,7 +37,7 @@ const MENU_SECTIONS = [
 ];
 
 /** How many projects the home page shows beside the featured one. */
-const HOME_PROJECTS = 5;
+const HOME_PROJECTS = 6;
 
 /**
  * The About text, and SUMMON NEW LORE under it where the deployment serves it

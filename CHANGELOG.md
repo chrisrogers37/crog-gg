@@ -4,9 +4,18 @@ Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepac
 
 ## 2026-12-06
 
+### Added
+
+- Really Personal Finance, a private finance command center, is listed after Shuffify on the home page and `/projects`, with a page at `/projects/really-personal-finance` that says what it does. Its repo is private and sign-up is by invitation, so the page links nowhere. The projects page's description names it.
+
 ### Changed
 
 - The headline on Claudfather's page reads "Run a team of AI workers.", where it was "Build a team of AI workers."
+- The home page and `/projects` show the projects in a new order: Claudfather first, then Storydump, Shuffify, Really Personal Finance, Dead Redux, Groundskeeper and Benzo. The projects page's description names them in that order.
+
+### Fixed
+
+- A project page with no `url`, `demo` or `github` leaves out its empty row of links, and its schema names the page, where it said "#".
 
 ## 2026-12-01
 
