@@ -118,6 +118,19 @@ describe("routes and prerendered pages", () => {
     expect(vercel.rewrites).not.toContainEqual(expect.objectContaining({ source: "/(.*)" }));
   });
 
+  it("sends /projects/shuffify to /projects/raccoon, in the app and on Vercel", () => {
+    const matches = matchRoutes(routes, "/projects/shuffify") ?? [];
+    const element = matches.at(-1)?.route.element as ReactElement<{ to: string }>;
+    expect(element.type).toBe(ProjectRedirect);
+    expect(element.props.to).toBe("/projects/raccoon");
+
+    const vercel = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../vercel.json"), "utf8"));
+    expect(vercel.redirects).toContainEqual({
+      source: "/projects/shuffify", destination: "/projects/raccoon", permanent: true,
+    });
+    expect(pages.map((page) => page.path)).not.toContain("/projects/shuffify");
+  });
+
   it("prerenders only pages the app renders, not its catch-all 404", () => {
     for (const page of pages) {
       const matches = matchRoutes(routes, page.path) ?? [];

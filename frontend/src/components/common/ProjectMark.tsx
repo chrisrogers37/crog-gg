@@ -47,7 +47,7 @@ export function ProjectMark({ brand, icon, title }: { brand?: ProjectBrand; icon
         <circle cx="50" cy="50" r="10" fill="var(--project-ink)" />
       </svg>
     ); break;
-    case "shuffify": mark = (
+    case "raccoon": mark = (
       <svg className="project-symbol" viewBox="0 0 100 100" fill="none" stroke="var(--project-accent)" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" focusable="false">
         <path d="M20 28h15l30 44h15M20 72h15l13-19M56 42l9-14h15M71 19l9 9-9 9M71 63l9 9-9 9" />
       </svg>

@@ -13,6 +13,11 @@
       "permanent": true
     },
     {
+      "source": "/projects/shuffify",
+      "destination": "/projects/raccoon",
+      "permanent": true
+    },
+    {
       "source": "/about",
       "destination": "/",
       "permanent": true
