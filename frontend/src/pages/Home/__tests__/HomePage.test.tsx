@@ -158,6 +158,7 @@ describe("HomePage", () => {
     try {
       // Everything in but showcase.yaml, whose strip opens the contact section,
       // and SUMMON's answer, whose button sits above it.
+      useUIStore.setState({ features: null });
       loaded({ timeline: "ready", projects: "ready" });
       expect(scrollIntoView).not.toHaveBeenCalled();
 
