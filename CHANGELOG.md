@@ -17,6 +17,7 @@ Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepac
 ### Fixed
 
 - A project page with no `url`, `demo` or `github` leaves out its empty row of links, and its schema names the page, where it said "#".
+- `/api/regenerate` answers a body, or a section, nested too deeply for Python's JSON parser or encoder with its own JSON 400, where it answered an HTML 500. Like its other 400s, it comes before the cooldown and the daily caps.
 
 ## 2026-12-01
 

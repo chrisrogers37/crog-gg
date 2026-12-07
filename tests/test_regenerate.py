@@ -5,6 +5,8 @@ Covers the validation + metering in ``regenerate_content``:
     a permissive default prompt (#89) or an AttributeError -> 500 (#107),
   - an oversized request body is rejected with 413 (#90), and so is an
     oversized section, before any metering (#194),
+  - a body or section nested too deeply for Python's JSON parser or encoder
+    is a JSON 400, before any metering (#314),
   - the 30s cooldown is started for any accepted request, even one whose OpenAI
     call errors or returns non-JSON (#107), so failed generations can't be
     retried back-to-back,
@@ -53,6 +55,19 @@ def test_non_object_body_returns_400(client, body):
     r = client.post("/api/regenerate", json=body)
     assert r.status_code == 400
     assert r.get_json()["error"] == "Request body must be a JSON object"
+
+
+def test_a_body_nested_too_deeply_to_parse_returns_400_unmetered(client, fake_openai):
+    # As deep as the body cap allows: json.loads raises RecursionError on it.
+    depth = client.application.config["MAX_CONTENT_LENGTH"] // 2
+    fake = fake_openai()
+    with patch("api.index.openai_client", fake):
+        with patch("api.index.rate_limit.claim_cooldown", return_value=0) as claim:
+            r = client.post("/api/regenerate", data="[" * depth + "]" * depth, content_type="application/json")
+    assert r.status_code == 400
+    assert r.get_json() == {"success": False, "error": "Request body is nested too deeply"}
+    claim.assert_not_called()
+    fake.chat.completions.create.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -134,6 +149,17 @@ def test_oversized_section_is_413_unmetered(client, fake_openai, bio):
             r = client.post("/api/regenerate", json={"sections": {"about": {"bio": bio}}})
     assert r.status_code == 413
     assert r.get_json()["error"] == "content for about is too long"
+    claim.assert_not_called()
+
+
+def test_a_section_nested_too_deeply_to_measure_returns_400_unmetered(client):
+    # json.dumps raises RecursionError on a structure nested too deeply, as
+    # json.loads does. The patch stands in for one.
+    with patch("api.index._prompt_json", side_effect=RecursionError):
+        with patch("api.index.rate_limit.claim_cooldown", return_value=0) as claim:
+            r = client.post("/api/regenerate", json={"sections": {"about": {"bio": "hi"}}})
+    assert r.status_code == 400
+    assert r.get_json() == {"success": False, "error": "content for about is nested too deeply"}
     claim.assert_not_called()
 
 
