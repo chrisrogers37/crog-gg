@@ -101,6 +101,7 @@ export const routes: RouteObject[] = [
             ),
           },
           { path: "claudlobby", element: <ProjectRedirect to="/projects/claudfather" /> },
+          { path: "shuffify", element: <ProjectRedirect to="/projects/raccoon" /> },
           {
             path: ":slug",
             element: (
