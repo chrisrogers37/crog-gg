@@ -1,6 +1,8 @@
 .image-showcase {
   padding: 2rem 0;
   margin-top: 2rem;
+  /* The page's gap between sections, down to the contact heading under it. */
+  margin-bottom: var(--page-gap);
   overflow-x: auto;
   scrollbar-width: thin;
   border-top: 1px solid var(--border-color);

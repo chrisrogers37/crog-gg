@@ -30,6 +30,9 @@ const projectIndex = parseYaml(projectIndexShape, projectsFile("index.yaml"), "i
 const project = (file: string) => parseYaml(projectShape, projectsFile(file), file);
 const projects = projectIndex.projects.map(project);
 
+/** The project files index.yaml lists, which the app fetches after it. */
+export const PROJECT_FILES = projectIndex.projects;
+
 /** Whether the site lists Claudfather, whose page is its own (content/ownPages.ts). */
 export const CLAUDFATHER = projects.some(({ id }) => id === "claudfather");
 

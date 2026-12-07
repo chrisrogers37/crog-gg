@@ -13,13 +13,18 @@
       "permanent": true
     },
     {
+      "source": "/projects/shuffify",
+      "destination": "/projects/raccoon",
+      "permanent": true
+    },
+    {
       "source": "/about",
       "destination": "/",
       "permanent": true
     }
   ],
   "rewrites": [{ "source": "/api/(.*)", "destination": "/api/index" }],
-  "functions": { "api/index.py": { "maxDuration": 60, "includeFiles": "site/site.yaml" } },
+  "functions": { "api/index.py": { "maxDuration": 60, "includeFiles": "site/**/*.yaml" } },
   "headers": [
     {
       "source": "/(.*)",

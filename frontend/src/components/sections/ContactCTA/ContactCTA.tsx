@@ -1,6 +1,7 @@
 import site from "virtual:site-config";
 import { socialsIn } from "../../../config/socials";
 import { useBio } from "../../../store";
+import { ImageShowcase } from "../../common/ImageShowcase";
 import { PageSection } from "../../common/PageSection";
 import { EmailIcon, SocialMark } from "../../common/SocialIcons";
 
@@ -25,14 +26,20 @@ const contactLinks = () => [
 /** The contact section's id: the hero's contact link points here. */
 export const CONTACT_ID = "contact";
 
-/** The page's last section: the heading and line from site.yaml, then links. */
+/** The page's last section: the photo strip, then the heading and line
+ *  from site.yaml, then links. A link to it lands on the photos. */
 export function ContactCTA() {
   const bio = useBio();
 
   if (!bio) return null;
 
   return (
-    <PageSection id={CONTACT_ID} heading={site.contact.heading} intro={site.contact.text}>
+    <PageSection
+      id={CONTACT_ID}
+      heading={site.contact.heading}
+      intro={site.contact.text}
+      aboveHeading={<ImageShowcase />}
+    >
       <div className="link-row">
         {contactLinks().map((link) => (
           <a

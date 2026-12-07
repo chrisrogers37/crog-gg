@@ -47,7 +47,7 @@ export function ProjectMark({ brand, icon, title }: { brand?: ProjectBrand; icon
         <circle cx="50" cy="50" r="10" fill="var(--project-ink)" />
       </svg>
     ); break;
-    case "shuffify": mark = (
+    case "raccoon": mark = (
       <svg className="project-symbol" viewBox="0 0 100 100" fill="none" stroke="var(--project-accent)" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" focusable="false">
         <path d="M20 28h15l30 44h15M20 72h15l13-19M56 42l9-14h15M71 19l9 9-9 9M71 63l9 9-9 9" />
       </svg>
@@ -56,6 +56,13 @@ export function ProjectMark({ brand, icon, title }: { brand?: ProjectBrand; icon
       <svg className="project-symbol" viewBox="0 0 100 100" fill="none" stroke="var(--project-accent)" focusable="false">
         <circle cx="50" cy="50" r="36" strokeWidth="2" /><circle cx="50" cy="50" r="28" opacity=".65" /><circle cx="50" cy="50" r="20" opacity=".65" />
         <circle cx="50" cy="50" r="11" fill="var(--project-accent)" /><circle cx="50" cy="50" r="3" fill="var(--project-surface)" stroke="none" />
+      </svg>
+    ); break;
+    case "really-personal-finance": mark = (
+      <svg className="project-symbol" viewBox="0 0 100 100" fill="none" stroke="var(--project-ink)" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" focusable="false">
+        <path d="M82 51v9a10 10 0 0 1-10 10H46l-16 14 4-14h-6a10 10 0 0 1-10-10V36a10 10 0 0 1 10-10h36" />
+        <path d="M31 57l10-9 8 6 13-13" />
+        <path d="M87 20.5C85.5 18 83 17 80 17c-4 0-7.5 2.5-7.5 5.8 0 3.7 3.5 4.5 7.5 5.2 4 .7 7.5 1.5 7.5 5.2 0 3.3-3.5 5.8-7.5 5.8-3 0-5.5-1-7-3.5M80 12.5V17M80 39v4.5" stroke="var(--project-accent)" strokeWidth="4" />
       </svg>
     ); break;
     default: mark = <span className="project-initial">{icon ?? title.slice(0, 1)}</span>;

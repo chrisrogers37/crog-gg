@@ -1,0 +1,4 @@
+[
+  { "path": "/projects/benzo", "name": "Benzo", "family": "benzo", "hero": ".benzo-hero" },
+  { "path": "/projects/groundskeeper", "name": "Groundskeeper", "family": "gk", "hero": ".gk-hero" }
+]

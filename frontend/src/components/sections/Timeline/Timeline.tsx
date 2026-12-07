@@ -57,18 +57,21 @@ export function Timeline({ data }: TimelineProps) {
     return () => observer.disconnect();
   }, [sortedEntries]);
 
-  // Active skills are derived from the visible entries rather than stored
-  // alongside them. Computing this in an effect meant the first painted frame
-  // had an empty bubble row, which gained its first line one frame later and
-  // pushed everything below it down. A value computed during render is present
-  // on the first paint, so there is no zero-height frame to grow out of.
-  const activeSkills = useMemo(() => {
-    const skills = new Set<string>();
-    sortedEntries.slice(0, visibleIndex + 1).forEach((entry) => {
-      entry.skills.forEach((skill) => skills.add(skill));
-    });
-    return Array.from(skills);
-  }, [visibleIndex, sortedEntries]);
+  // Every skill the journey names, in the order its entries bring them in,
+  // and how many of them the entries in view so far have brought. The cloud
+  // lays them all out and shows that many, so its height never changes: on a
+  // phone it sits under the journey, where a cloud that grew as entries came
+  // into view would push down everything below it, a jump's target included.
+  // The ones showing are always the first of the list, so each keeps its
+  // place. Computed during render, so the first painted frame has them.
+  const skills = useMemo(
+    () => Array.from(new Set(sortedEntries.flatMap((entry) => entry.skills))),
+    [sortedEntries],
+  );
+  const shown = useMemo(
+    () => new Set(sortedEntries.slice(0, visibleIndex + 1).flatMap((entry) => entry.skills)).size,
+    [visibleIndex, sortedEntries],
+  );
 
   // The page shows a failed load itself (HomePage); here it's still on its
   // way, or it came with nothing in it.
@@ -164,7 +167,8 @@ export function Timeline({ data }: TimelineProps) {
           <div className="timeline-skills-sticky">
             <h3 className="timeline-skills-heading">skills along the way</h3>
             <SkillBubbles
-              activeSkills={activeSkills}
+              skills={skills}
+              shown={shown}
               skillCategories={data.skill_categories}
             />
           </div>

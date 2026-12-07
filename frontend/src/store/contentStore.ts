@@ -204,8 +204,8 @@ export const useContentStore = create<ContentStore>()(
           reload("bio", loadBio, (bio) => ({ bio, originalBio: bio })),
           reload("timeline", loadTimeline, (timeline) => ({ timeline })),
           reload("projects", loadProjects, (projects) => ({ projects })),
-          // With the rest, not once the home page is up: a link to the
-          // contact section below the strip waits for it (HomePage).
+          // With the rest, not once the home page is up: a link to the contact
+          // section waits for it (HomePage).
           loadShowcase().then((showcase) => set({ showcase })),
         ]);
       },
