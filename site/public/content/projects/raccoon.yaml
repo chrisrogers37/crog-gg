@@ -1,0 +1,16 @@
+# raccoon.fm - playlist tools for Spotify
+id: raccoon
+title: raccoon.fm
+description: |
+  find new songs, keep favorites in rotation, and choose how your
+  Spotify playlists refresh on your schedule.
+url: https://raccoon.fm
+brand: raccoon
+category: web-app
+technologies:
+  - React
+  - TypeScript
+  - Spotify API
+  - Python
+github: https://github.com/chrisrogers37/shuffify
+status: active

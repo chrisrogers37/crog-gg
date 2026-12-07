@@ -2,6 +2,12 @@
 
 Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The site deploys continuously from `main`, so entries are grouped by date (US Eastern) rather than by version.
 
+## 2026-12-07
+
+### Changed
+
+- Shuffify is now raccoon.fm. The home page, `/projects`, the projects page's description and its own page name it raccoon.fm, and the page, now at `/projects/raccoon` (`/projects/shuffify` redirects there), links [raccoon.fm](https://raccoon.fm), where it linked shuffify.app. Its description reads "find new songs, keep favorites in rotation, and choose how your Spotify playlists refresh on your schedule.", where it was "keep your Spotify playlists fresh. automatically reorder tracks and pull in songs from playlists you trust, on a schedule."
+
 ## 2026-12-06
 
 ### Added
