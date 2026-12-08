@@ -7,6 +7,7 @@ Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepac
 ### Changed
 
 - Shuffify is now raccoon.fm. The home page, `/projects`, the projects page's description and its own page name it raccoon.fm, and the page, now at `/projects/raccoon` (`/projects/shuffify` redirects there), links [raccoon.fm](https://raccoon.fm), where it linked shuffify.app. Its description reads "find new songs, keep favorites in rotation, and choose how your Spotify playlists refresh on your schedule.", where it was "keep your Spotify playlists fresh. automatically reorder tracks and pull in songs from playlists you trust, on a schedule."
+- The raccoon.fm card on the home page and `/projects`, and its page at `/projects/raccoon`, show raccoon.fm's mark, a raccoon's face with lilac eyes on a deep violet tile, in the app's Dusk colors, where they showed a lime shuffle symbol on charcoal. On the card, "view project", the focus ring, and the border and title under a pointer or a press are lilac in the dark theme and a deep lilac in the light one, where they were lime and a deep green.
 
 ### Fixed
 

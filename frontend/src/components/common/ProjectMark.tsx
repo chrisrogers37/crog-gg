@@ -48,8 +48,13 @@ export function ProjectMark({ brand, icon, title }: { brand?: ProjectBrand; icon
       </svg>
     ); break;
     case "raccoon": mark = (
-      <svg className="project-symbol" viewBox="0 0 100 100" fill="none" stroke="var(--project-accent)" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" focusable="false">
-        <path d="M20 28h15l30 44h15M20 72h15l13-19M56 42l9-14h15M71 19l9 9-9 9M71 63l9 9-9 9" />
+      <svg className="project-symbol" viewBox="0 0 64 64" fill="var(--project-ink)" focusable="false">
+        <path d="M8.5 27C7 19 8 11 11.5 7.5C16.5 9 21.5 12.5 25 16.5ZM55.5 27C57 19 56 11 52.5 7.5C47.5 9 42.5 12.5 39 16.5Z" />
+        <path d="M12 22C11.5 17 12 13.5 13.5 11.5C16.5 12.8 19 14.8 21 17ZM52 22C52.5 17 52 13.5 50.5 11.5C47.5 12.8 45 14.8 43 17Z" fill="var(--project-surface)" />
+        <path d="M32 14C41 14 49 17.5 53 24C56 29 58.5 33.5 61 37C57.5 38.5 55 40 53 42.5C48 50 40.5 55.5 32 57C23.5 55.5 16 50 11 42.5C9 40 6.5 38.5 3 37C5.5 33.5 8 29 11 24C15 17.5 23 14 32 14Z" />
+        <path d="M32 30.5C35 27.5 40 26 45 26.2C50.5 26.5 54.5 29 57 32.5C54.5 37.5 49.5 40.5 44 40.2C39.5 40 36 38 34 36L32 34.2L30 36C28 38 24.5 40 20 40.2C14.5 40.5 9.5 37.5 7 32.5C9.5 29 13.5 26.5 19 26.2C24 26 29 27.5 32 30.5Z" fill="var(--project-surface)" />
+        <circle cx="20.5" cy="33" r="3.8" fill="var(--project-accent)" /><circle cx="43.5" cy="33" r="3.8" fill="var(--project-accent)" />
+        <path d="M28.6 47.2C30.5 46.4 33.5 46.4 35.4 47.2C35.2 49.6 33.6 51.3 32 51.6C30.4 51.3 28.8 49.6 28.6 47.2Z" fill="var(--project-surface)" />
       </svg>
     ); break;
     case "dead-redux": mark = (
