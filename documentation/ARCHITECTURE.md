@@ -52,7 +52,7 @@ Every route is in `api/index.py`. Shared helpers are in `api/_lib/`: the undersc
 5. **The daily caps:** one slot per section, in two rolling 24 h windows: the visitor's (30) and the site's (300). The page sends one section per press (#190 M07), so a press uses one slot: 30 presses a day per visitor.
    - The visitor's full is 429 (`limit: "daily"`). The site's full is 503 (`limit: "budget"`).
    - Charged before any model call, so a request that then fails still spends its slots (#107), and forcing errors can't buy free generations.
-6. **The rewrite:** one lore register is picked per press. Each section is rewritten in parallel, under a 45 s deadline for the whole press. A section is retried once after a connection failure or an OpenAI server error, if time allows; a read timeout isn't retried, since it would pay for the same slow generation twice.
+6. **The rewrite:** one lore register is picked per press, and every register is set in a world of fantasy. Each section is rewritten in parallel, under a 45 s deadline for the whole press. A section is retried once after a connection failure or an OpenAI server error, if time allows; a read timeout isn't retried, since it would pay for the same slow generation twice.
 7. **The checks on what came back:**
    - each rewrite must be recognisably the section it replaces;
    - fields the model must never write are put back from the original (`_UNAUTHORED_KEYS`: `email` and `social_links`, which the page turns into links, #98).
