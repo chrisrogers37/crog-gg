@@ -4,12 +4,20 @@
 
 entries:
   - type: role
+    title: lead engineer
+    organization: Balyasny Asset Management
+    domain: bamfunds.com
+    start_date: "Nov 2026"
+    end_date: present
+    one_liner: joined the firm in New York
+
+  - type: role
     title: data platform lead
     organization: Artemis
     domain: artemis.ai
     start_date: "Mar 2026"
-    end_date: present
-    one_liner: now leading the data platform for blockchain and equities analytics
+    end_date: "Oct 2026"
+    one_liner: led the data platform for blockchain and equities analytics
     skills:
       - Python
       - SQL
