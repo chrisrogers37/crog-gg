@@ -2,6 +2,12 @@
 
 Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The site deploys continuously from `main`, so entries are grouped by date (US Eastern) rather than by version.
 
+## 2026-12-09
+
+### Changed
+
+- SUMMON NEW LORE tells the About section as fantasy on every press, in whichever register the press picks (a tavern song, a bestiary entry, sworn testimony), where the model chose the world and a page that already read as high-fantasy epic was told to leave it.
+
 ## 2026-12-07
 
 ### Changed
