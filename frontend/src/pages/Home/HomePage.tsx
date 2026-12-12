@@ -172,11 +172,11 @@ function HomeContent() {
           height={240}
           loading="eager"
           // .home-photo's widths, per breakpoint (HomePage.css).
-          sizes="(max-width: 768px) 140px, 220px"
+          sizes="(max-width: 480px) 64px, (max-width: 768px) 140px, 220px"
           srcSet={photoSrcSet(profilePhoto)}
           src={photoSrc(profilePhoto)}
         />
-        <div>
+        <div className="home-hero-text">
           {headline ? (
             <>
               <p className="page-eyebrow">{bio.display_name}</p>
@@ -218,7 +218,7 @@ function HomeSkeleton() {
     <div className="page home-page home-skeleton" role="status" aria-label="Loading">
       <div className="page-hero home-hero" aria-hidden="true">
         <div className="home-photo home-photo--loading" />
-        <div>
+        <div className="home-hero-text">
           <div className="page-skeleton page-skeleton--eyebrow" />
           <div className="page-skeleton page-skeleton--headline" />
           <div className="page-skeleton" />

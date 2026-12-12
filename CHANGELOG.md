@@ -14,6 +14,12 @@ Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepac
 
 - Returning from a project to the home page’s projects section restores the card the visitor opened. The section shows “all projects” only when more projects remain in the index.
 
+## 2026-12-11
+
+### Changed
+
+- On a phone (480 px wide and under), the home page's photo is a 64 px circle beside the name, with the headline under both, where it was a 140 px circle above the name, so the headline starts higher on the first screen. The About text there is 0.95rem at a line height of 1.6, where it was 1.05rem at 1.7. At 768 px wide and under, the music player is Spotify's compact one, 152 px tall and without the track list, where it was 352 px with it, and the box that holds its place before it loads is 152 px too.
+
 ## 2026-12-07
 
 ### Changed

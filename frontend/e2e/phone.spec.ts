@@ -31,10 +31,13 @@ const OWN_PAGE_BUTTONS: { path: string; name: string; family: string; hero: stri
  * - insets: the layout keeps clear of the notch and the home bar.
  * - env probe: what WebKit's iPhone profile reports for those insets.
  * - labels: SUMMON's labels sit on one line.
+ * - home page: the hero's photo is a 64px circle beside the name, with the
+ *   headline under both; the music player and the box that holds its place
+ *   are Spotify's compact 152px at 768px and under; the About text is 0.95rem.
  *
  * The chromium project runs every group at the widths named. The webkit
- * project (an iPhone 13, 390px wide) runs sizes, left edges and the env probe
- * at its own width: a device profile is never resized.
+ * project (an iPhone 13, 390px wide) runs sizes, left edges, the env probe and
+ * the home page at its own width: a device profile is never resized.
  */
 
 /** The widths phones are measured at; the iPhone profile is the middle one. */
@@ -810,4 +813,91 @@ test.describe("labels", () => {
     await page.waitForSelector(".reset-btn", { timeout: 10_000 });
     await expectOneLine(page.locator(".reset-btn"), "the reset button");
   });
+});
+
+test.describe("home page", () => {
+  /** The hero's name: the eyebrow over the headline, or the headline when the tagline gives none. */
+  const NAME = ".home-hero :is(.page-eyebrow, h1)";
+
+  for (const width of WIDTHS) {
+    test(`the hero's photo is 64px, beside the name, with the headline under both, at ${width}px`, async ({
+      page,
+      isMobile,
+    }) => {
+      test.skip(isMobile && width !== IPHONE_WIDTH, NOT_RESIZED);
+      await phoneAt(page, width, isMobile);
+      await page.goto("/");
+      const photo = page.locator(".home-hero img.home-photo");
+      const name = page.locator(NAME).first();
+      await expect(name).toBeVisible({ timeout: 15_000 });
+
+      const photoBox = (await photo.boundingBox())!;
+      const size = { width: photoBox.width, height: photoBox.height };
+      expect(size, "the photo's size, its border included").toEqual({ width: 64, height: 64 });
+
+      const nameBox = (await name.boundingBox())!;
+      expect(nameBox.x, "the name starts right of the photo").toBeGreaterThan(photoBox.x + photoBox.width);
+      const offset = nameBox.y + nameBox.height / 2 - (photoBox.y + photoBox.height / 2);
+      expect(Math.abs(offset), "the name's middle is level with the photo's").toBeLessThanOrEqual(2);
+
+      // With an eyebrow, the headline is a line of its own under both, from the photo's left edge.
+      if ((await page.locator(".home-hero .page-eyebrow").count()) > 0) {
+        const headline = (await page.locator(".home-hero h1").boundingBox())!;
+        const under = photoBox.y + photoBox.height;
+        expect(headline.y, "the headline is under the photo").toBeGreaterThanOrEqual(under);
+        const indent = Math.abs(headline.x - photoBox.x);
+        expect(indent, "the headline starts at the photo's left edge").toBeLessThanOrEqual(1);
+      }
+    });
+
+    test(`the About text is 0.95rem, at a line height of 1.6, at ${width}px`, async ({ page, isMobile }) => {
+      test.skip(isMobile && width !== IPHONE_WIDTH, NOT_RESIZED);
+      await phoneAt(page, width, isMobile);
+      await page.goto("/");
+      const text = page.locator("#about .about-text p").first();
+      await expect(text).toBeVisible({ timeout: 15_000 });
+
+      const type = await text.evaluate((el) => {
+        const style = getComputedStyle(el);
+        const size = parseFloat(style.fontSize);
+        return {
+          rem: size / parseFloat(getComputedStyle(document.documentElement).fontSize),
+          lineHeight: parseFloat(style.lineHeight) / size,
+        };
+      });
+      expect(type.rem, "the size, in rem").toBeCloseTo(0.95, 3);
+      // Within 0.05, so a line height a browser rounds to whole pixels still reads as 1.6, never 1.7.
+      expect(type.lineHeight, "the line height").toBeCloseTo(1.6, 1);
+    });
+  }
+
+  for (const width of [...WIDTHS, 768]) {
+    test(`the player and its box are 152px tall at ${width}px`, async ({ page, isMobile }) => {
+      const embed = site.music.embed;
+      test.skip(!SECTIONS.some(({ id }) => id === "music") || !embed, "the site shows no player");
+      test.skip(isMobile && width !== IPHONE_WIDTH, NOT_RESIZED);
+      // Spotify's page is a stand-in: this measures the frame, not what plays in it.
+      const origin = new URL(embed!).origin;
+      await page.route(
+        (url) => url.origin === origin,
+        (route) => route.fulfill({ contentType: "text/html", body: "<p>A player.</p>" }),
+      );
+      await phoneAt(page, width, isMobile);
+      await page.goto("/");
+      const box = page.locator("#music .spotify-embed");
+      await expect(box).toBeAttached({ timeout: 15_000 });
+
+      // What the box holds before the player mounts, then both once it has.
+      const held = await box.evaluate((el) => getComputedStyle(el).minHeight);
+      expect(held, "the height the box holds").toBe("152px");
+      await box.scrollIntoViewIfNeeded();
+      const player = box.locator("iframe");
+      await expect(player).toBeAttached();
+      const heights = {
+        box: (await box.boundingBox())!.height,
+        player: (await player.boundingBox())!.height,
+      };
+      expect(heights, "the box and the player, mounted").toEqual({ box: 152, player: 152 });
+    });
+  }
 });
