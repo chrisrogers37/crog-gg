@@ -21,6 +21,7 @@ export function useReadmeFragment(available: boolean | undefined) {
   const { pathname, search, key, hash } = useLocation();
   const address = useRef("");
   const pending = useRef<string>();
+  const lastScroll = useRef(0);
   const settled = useRef<{ path: string; disclosure: HTMLDetailsElement | null }>();
 
   const finish = useCallback(() => {
@@ -47,6 +48,7 @@ export function useReadmeFragment(available: boolean | undefined) {
     if (url === address.current) return;
     address.current = url;
     pending.current = available === false ? undefined : readmeTarget(current.hash);
+    lastScroll.current = window.scrollY;
     finish();
   }, [available, finish]);
 
@@ -61,11 +63,33 @@ export function useReadmeFragment(available: boolean | undefined) {
     const cancelOnKey = (event: KeyboardEvent) => {
       if (!event.defaultPrevented && SCROLL_KEYS.includes(event.key)) cancel();
     };
+    const cancelOnScrollAway = () => {
+      const previous = lastScroll.current;
+      const current = window.scrollY;
+      lastScroll.current = current;
+      const id = pending.current;
+      if (!id || Math.abs(current - previous) <= 1) return;
+
+      // A scrollbar can move the page without input events in the document.
+      // Allow native fragment alignment, including smooth movement and a
+      // scroll that clamps at the end of the still-collapsed page.
+      const target = document.getElementById(id);
+      const section = document.getElementById("readme");
+      const anchor = target?.getClientRects().length ? target : section;
+      const scroller = document.scrollingElement;
+      if (!anchor || !scroller) return;
+      const margin = parseFloat(getComputedStyle(anchor).scrollMarginTop) || 0;
+      const maximum = scroller.scrollHeight - scroller.clientHeight;
+      const destination = Math.max(0, Math.min(maximum, current + anchor.getBoundingClientRect().top - margin));
+      if (Math.abs(current - destination) > Math.abs(previous - destination) + 1) cancel();
+    };
+    window.addEventListener("scroll", cancelOnScrollAway, { passive: true });
     window.addEventListener("wheel", cancel, { passive: true });
     window.addEventListener("touchmove", cancel, { passive: true });
     window.addEventListener("keydown", cancelOnKey);
     return () => {
       window.removeEventListener("hashchange", refresh);
+      window.removeEventListener("scroll", cancelOnScrollAway);
       window.removeEventListener("wheel", cancel);
       window.removeEventListener("touchmove", cancel);
       window.removeEventListener("keydown", cancelOnKey);

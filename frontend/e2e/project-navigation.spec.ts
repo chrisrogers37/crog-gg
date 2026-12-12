@@ -137,12 +137,15 @@ test("keeps snapshots independent for home entries with identical URLs", async (
 
 function holdReadme(page: Page) {
   let release!: () => void;
+  let markRequested!: () => void;
   const waiting = new Promise<void>((resolve) => { release = resolve; });
+  const requested = new Promise<void>((resolve) => { markRequested = resolve; });
   const routeReady = page.route("**/api/v1/github/readme/**", async (route) => {
+    markRequested();
     await waiting;
     await route.fulfill({ json: answer });
   });
-  return { routeReady, release };
+  return { routeReady, requested, release };
 }
 
 const disclosure = (page: Page) => page.locator("#readme details");
@@ -154,7 +157,7 @@ async function expectReadmeAlignment(page: Page) {
     const headerBottom = document.querySelector(".compact-header")!.getBoundingClientRect().bottom;
     return { delta: Math.abs(top - margin), clearance: top - headerBottom };
   });
-  await expect(disclosure(page)).toHaveJSProperty("open", true);
+  await expect(disclosure(page)).toHaveJSProperty("open", true, { timeout: 10000 });
   await expect.poll(async () => (await offset()).delta).toBeLessThanOrEqual(12);
   await settle(page);
   const position = await offset();
@@ -162,14 +165,25 @@ async function expectReadmeAlignment(page: Page) {
   expect(position.clearance).toBeGreaterThanOrEqual(0);
 }
 
-for (const width of [375, 1440]) {
-  test(`aligns a delayed README deep link after expansion at ${width}px`, async ({ page }) => {
+for (const { width, arrival } of [
+  { width: 375, arrival: "cold" },
+  { width: 1440, arrival: "cold" },
+  { width: 375, arrival: "same-document" },
+]) {
+  test(`aligns a delayed ${arrival} README link after expansion at ${width}px`, async ({ page }) => {
     test.skip(site.features?.github === "off", "This site hides GitHub panels");
     await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
-    const { routeReady, release } = holdReadme(page);
+    const { routeReady, requested, release } = holdReadme(page);
     await routeReady;
-    await page.goto("/projects/foxtrot#readme");
+    await page.goto(arrival === "cold" ? "/projects/foxtrot#readme" : "/projects/foxtrot");
+    await requested;
     await expect(page.locator("#readme .readme-skeleton")).toBeVisible();
+    if (arrival === "same-document") {
+      await page.evaluate(() => { window.location.hash = "#readme"; });
+      await expect(page).toHaveURL(/#readme$/);
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+      await settle(page);
+    }
     release();
     await expectReadmeAlignment(page);
   });
@@ -178,53 +192,70 @@ for (const width of [375, 1440]) {
 test("opens a direct link to a locally rendered footnote", async ({ page }) => {
   test.skip(site.features?.github === "off", "This site hides GitHub panels");
   await page.goto("/projects/foxtrot#user-content-fn-details");
-  await expect(disclosure(page)).toHaveJSProperty("open", true);
+  await expect(disclosure(page)).toHaveJSProperty("open", true, { timeout: 10000 });
   await expect(page.locator("#user-content-fn-details")).toBeInViewport();
 });
 
-for (const departure of ["scroll", "fragment"] as const) {
+for (const departure of ["keyboard", "scrollbar", "fragment"] as const) {
   test(`drops a pending README reposition after a ${departure} change`, async ({ page }) => {
     test.skip(site.features?.github === "off", "This site hides GitHub panels");
-    const { routeReady, release } = holdReadme(page);
+    const { routeReady, requested, release } = holdReadme(page);
     await routeReady;
     await page.goto("/projects/foxtrot#readme");
+    await requested;
     await expect(page.locator("#readme .readme-skeleton")).toBeVisible();
-    if (departure === "scroll") {
-      await page.evaluate(() => window.scrollTo({ top: 160, behavior: "instant" }));
+    if (departure === "keyboard" || departure === "scrollbar") {
+      await page.locator("#readme").evaluate((section) => section.scrollIntoView({ behavior: "instant" }));
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
-      await page.keyboard.press("Home");
+      await settle(page);
+      if (departure === "keyboard") {
+        await page.keyboard.press("Home");
+      } else {
+        // Scrollbar drags reach the document as scroll without wheel, touch or key input.
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+      }
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     } else {
       await page.evaluate(() => { window.location.hash = "#built-with"; });
       await expect(page).toHaveURL(/#built-with$/);
     }
+    await settle(page);
     release();
+    await expect(page.getByText("read full README", { exact: true })).toBeVisible({ timeout: 10000 });
     await expect(disclosure(page)).toHaveJSProperty("open", false);
     await settle(page);
-    if (departure === "scroll") expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    if (departure !== "fragment") expect(await page.evaluate(() => window.scrollY)).toBe(0);
     else await expect(page.locator("#built-with > h2")).toBeInViewport();
   });
 }
 
-test("controls the README with native keys and same-document fragments", async ({ page }) => {
+test("controls the README with native keys and same-document fragments", async ({ page, browserName }) => {
   test.skip(site.features?.github === "off", "This site hides GitHub panels");
   await page.goto("/projects/foxtrot");
   const summary = page.getByText("read full README", { exact: true });
   const source = page.getByRole("link", { name: "read on GitHub" });
   const firstNote = page.locator("[data-footnote-ref]");
+  await expect(summary).toBeVisible({ timeout: 10000 });
+
   await expect(disclosure(page)).toHaveJSProperty("open", false);
   await expect(source).toHaveAttribute("href", answer.html_url);
   await expect(source).toHaveAttribute("target", "_blank");
   await expect(source).toHaveAttribute("rel", "noopener noreferrer");
+  // Safari uses Option+Tab to include links in sequential focus by default.
+  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
   await summary.press("Enter");
   await expect(disclosure(page)).toHaveJSProperty("open", true);
-  await firstNote.press("Enter");
+  await page.keyboard.press(tab);
+  await expect(firstNote).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#user-content-fn-details$/);
+  await expect(page.locator("#user-content-fn-details")).toBeInViewport();
   await page.locator("[data-footnote-backref]").press("Enter");
   await expect(page).toHaveURL(/#user-content-fnref-details$/);
+  await expect(firstNote).toBeInViewport();
   await summary.press("Space");
   await expect(disclosure(page)).toHaveJSProperty("open", false);
-  await summary.press("Tab");
+  await page.keyboard.press(tab);
   await expect(source).toBeFocused();
   await page.evaluate(() => { window.location.hash = "#readme"; });
   await expectReadmeAlignment(page);

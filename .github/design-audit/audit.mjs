@@ -90,6 +90,7 @@ const report = {
   browsers: {},
   pages: [],
   standard: null,
+  readmeTarget: null,
   matrix: [],
   menus: [],
   pressed: { rows: [] },
@@ -557,18 +558,21 @@ async function pressedPhase(browser) {
   report.pressed.premise = report.pressed.rows.find((row) => row.hoverNone !== undefined)?.hoverNone ?? null;
 }
 
-/* The four paddings of a fixed box set to env(safe-area-inset-*) with a 7px fallback: 0px each where the engine
-   supports env() and reports no inset, 7px where it does not support env() at all. */
+/* A nonnumeric fallback distinguishes an unsupported side from a measured zero. */
 const envProbe = (page) =>
   page.evaluate(() => {
     const probe = document.createElement("div");
-    probe.style.cssText =
-      "position:fixed;top:0;left:0;visibility:hidden;padding:env(safe-area-inset-top,7px) env(safe-area-inset-right,7px) env(safe-area-inset-bottom,7px) env(safe-area-inset-left,7px)";
+    const sides = ["top", "right", "bottom", "left"];
+    for (const side of sides) {
+      probe.style.setProperty(`--probe-${side}`, `env(safe-area-inset-${side}, unsupported)`);
+    }
     document.body.append(probe);
     const style = getComputedStyle(probe);
-    const sides = [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft];
+    const readings = sides.map((side) =>
+      CSS.supports("padding-top", `env(safe-area-inset-${side})`) ? style.getPropertyValue(`--probe-${side}`).trim() : "unsupported"
+    );
     probe.remove();
-    return sides;
+    return readings;
   });
 
 /* What the page's CSS made of the insets in force. */
@@ -593,6 +597,29 @@ const readInsets = (page) =>
 async function requireDeviceView(page, path, locator) {
   if (page.url() !== PR + path) throw new Error(`expected ${PR + path}, landed at ${page.url()}`);
   await locator.waitFor({ state: "visible" });
+}
+
+/* Use the rendered README section to identify an eligible standard page. Actual fixture content
+   must still load and open through the fragment on each device. */
+async function selectReadmeTarget(browser) {
+  const candidates = [...new Set([STANDARD, ...PAGES])].filter((path) => path.startsWith("/projects/") && !OWN_PAGES[path]);
+  const { context, page } = await open(browser, DESKTOP);
+  try {
+    for (const path of candidates) {
+      const eligible = await attempt(`README target ${path}`, async () => {
+        await page.goto(PR + path, { waitUntil: "load", timeout: 60000 });
+        await settle(page);
+        return page.url() === PR + path && await page.locator("#readme").isVisible();
+      });
+      if (eligible) {
+        report.readmeTarget = path;
+        return;
+      }
+    }
+    throw new Error(`no standard project has a README section (checked ${candidates.join(", ") || "no project paths"})`);
+  } finally {
+    await context.close();
+  }
 }
 
 /* Capture only after verifying the intended screen. A failed view leaves the other attempts running. */
@@ -646,7 +673,8 @@ async function deviceShots(page, { prefix, menu, insets }) {
     await shot(page, `${prefix}-projects.png`);
   });
   await attempt(`${prefix} readme`, async () => {
-    const path = STANDARD + "#readme";
+    if (!report.readmeTarget) throw new Error("no eligible standard project README");
+    const path = report.readmeTarget + "#readme";
     await page.goto(PR + path, { waitUntil: "load", timeout: 60000 });
     await settle(page);
     const paragraph = page.locator("#readme article.readme-content p").filter({ hasText: "A first paragraph of text" });
@@ -666,6 +694,7 @@ async function requireViewport(page, locator) {
 }
 
 async function webkitPhase(browsers) {
+  await attempt("select README target", () => selectReadmeTarget(browsers.chromium));
   for (const profile of DEVICE_PROFILES) {
     const { prefix, engine, options, insets, probe } = profile;
     const browser = browsers[engine];
@@ -727,7 +756,7 @@ async function comparePhase(browser) {
 // Build 3: what changes on a phone. A region is the element's rows at the screen's width; "home" is the whole page.
 const B3 = [
   { item: "journey", path: "/", region: "#journey", themes: ["light", "dark"] },
-  { item: "readme", path: () => STANDARD + "#readme", region: "#readme", themes: ["light", "dark"] },
+  { item: "readme", path: () => (report.readmeTarget || STANDARD) + "#readme", region: "#readme", themes: ["light", "dark"] },
   { item: "repository", path: () => STANDARD, region: "#repository", themes: ["light"] },
   { item: "actions", path: "/", region: "#about .action-buttons", pad: 24, themes: ["light"] },
   { item: "home", path: "/", region: null, themes: ["light"] },
@@ -841,7 +870,7 @@ function render() {
     "",
   );
 
-  lines.push("## Acceptance 3: WebKit's iPhone profiles and simulated insets", "");
+  lines.push("## Acceptance 3: WebKit's iPhone profiles and simulated insets", "", `README target: ${report.readmeTarget ?? "unavailable"}.`, "");
   lines.push(report.webkit.probe ? `webkit iPhone insets: ${report.webkit.probe.join(" ")}` : "webkit iPhone insets: not measured", "");
   lines.push(report.webkit.probeLandscape ? `webkit iPhone landscape insets: ${report.webkit.probeLandscape.join(" ")}` : "webkit iPhone landscape insets: not measured", "");
   lines.push(...table(["profile", "engine", "viewport"], report.deviceProfiles.map(({ prefix, engine, viewport }) =>

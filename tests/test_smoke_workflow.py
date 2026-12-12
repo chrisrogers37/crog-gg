@@ -26,7 +26,11 @@ DEPLOYED_ASSETS = {
     "/": ["200", "text/html", "<h1>Home</h1>"],
     "/content/projects/index.yaml": ["200", "text/yaml", 'projects: ["file.yaml"]'],
     "/content/projects/file.yaml": ["200", "text/yaml", 'id: "project-id"'],
-    "/content/projects/catalogue.json": ["200", "application/json", "{}"],
+    "/content/projects/catalogue.json": [
+        "200",
+        "application/json",
+        json.dumps({"index.yaml": 'projects: ["file.yaml"]', "file.yaml": 'id: "project-id"'}),
+    ],
     "/content/bio.yaml": ["200", "text/yaml", "biography: example"],
     "/sitemap.xml": ["200", "application/xml", sitemap("/", "/projects", "/projects/project-id")],
     "/projects/project-id": ["200", "text/html", "<h1>Project</h1>"],
@@ -213,6 +217,7 @@ def test_smoke_uses_the_sitemap_path_on_the_verified_host(run_step, index, recor
     }
     result, _, _, requests = run_step(job="smoke", RESPONSES=json.dumps(assets))
     assert result.returncode == 0, result.stdout + result.stderr
+    assert "ok    /content/projects/catalogue.json contains an index and project text" in result.stdout
     assert f"ok    a project deep link ({path}) returns 200" in result.stdout
     assert f"https://deployment.example{path}\n" in requests
     assert "/content/projects/file.yaml" not in requests
@@ -238,6 +243,21 @@ def test_smoke_uses_the_sitemap_path_on_the_verified_host(run_step, index, recor
         ("/content/projects/index.yaml", ["200", "text/html", ""], "/content/projects/index.yaml is served as HTML"),
         ("/content/projects/index.yaml", ["200", "", ""], "/content/projects/index.yaml has no content type"),
         ("/content/projects/catalogue.json", ["404", "text/plain", ""], "/content/projects/catalogue.json returns 200"),
+        (
+            "/content/projects/catalogue.json",
+            ["200", "application/json", '{"index.yaml":'],
+            "/content/projects/catalogue.json is missing a usable catalogue",
+        ),
+        (
+            "/content/projects/catalogue.json",
+            ["200", "application/json", "{}"],
+            "/content/projects/catalogue.json is missing a usable catalogue",
+        ),
+        (
+            "/content/projects/catalogue.json",
+            ["200", "application/json", '{"index.yaml": "projects: []"}'],
+            "/content/projects/catalogue.json is missing a usable catalogue",
+        ),
         ("/projects/project-id", ["404", "text/html", ""], "a project deep link (/projects/project-id) returns 200"),
     ],
 )
@@ -248,6 +268,6 @@ def test_smoke_reports_errors_and_keeps_checking(run_step, path, response, failu
     assert "ok    /content/bio.yaml returns 200" in result.stdout
     assert "ok    an unknown path returns 404" in result.stdout
     assert "ok    /api/health answers JSON (503)" in result.stdout
-    if path == "/content/projects/index.yaml":
+    if path in {"/content/projects/index.yaml", "/content/projects/catalogue.json"}:
         assert "ok    a project deep link (/projects/project-id) returns 200" in result.stdout
     assert_protected_requests_stay_on_deployment(requests)
