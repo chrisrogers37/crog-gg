@@ -1,0 +1,234 @@
+import type { Locator, Page } from "@playwright/test";
+import { expect, readmeAnswer, REPO_ANSWER, seedTheme, test } from "./fixtures";
+import { catalogueResponse, site } from "./site";
+import { PROJECT_CATALOGUE_PATH } from "../src/utils/projectLoader";
+
+const files = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"];
+const repoUrl = (id: string) => `https://github.com/${site.github.username}/${id}`;
+const readme = [
+  "# A title",
+  "First note[^details].",
+  ...Array.from({ length: 55 }, (_, index) => `This is sample paragraph ${index + 1}.`),
+  "[^details]: A local footnote.",
+].join("\n\n");
+const answer = { ...readmeAnswer(readme), html_url: `${repoUrl("foxtrot")}/blob/main/README.md` };
+
+test.use({ features: { regenerate: false, github: true } });
+
+test.beforeEach(async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+
+  await page.route(`**${PROJECT_CATALOGUE_PATH}`, (route) => route.fulfill(catalogueResponse({
+    "index.yaml": { projects: files.map((id) => `${id}.yaml`) },
+    ...Object.fromEntries(files.map((id) => [`${id}.yaml`, {
+      id, title: id, description: `A description for ${id}.`, category: "web-app",
+      technologies: ["TypeScript"], github: repoUrl(id),
+    }])),
+  })));
+  await page.route("**/api/v1/github/repo/**", (route) => route.fulfill({ json: REPO_ANSWER }));
+  await page.route("**/api/v1/github/readme/**", (route) => route.fulfill({ json: answer }));
+});
+
+const measure = (link: Locator) => link.evaluate((element) => element.getBoundingClientRect().top);
+const settle = (page: Page) => page.evaluate(() => new Promise<void>((resolve) => {
+  requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+}));
+const footer = (page: Page) => page.getByRole("button", { name: "go back" });
+const sectionLink = (page: Page, id: string) => page.locator(`#projects a[href="/projects/${id}"]`);
+
+async function expectPosition(page: Page, link: Locator, captured: number) {
+  await expect(link).toBeInViewport();
+  await expect.poll(async () => Math.abs(await measure(link) - captured)).toBeLessThanOrEqual(12);
+  await settle(page);
+  expect(Math.abs(await measure(link) - captured)).toBeLessThanOrEqual(12);
+}
+
+for (const { width, height, theme } of [
+  { width: 375, height: 812, theme: "dark" },
+  { width: 1440, height: 900, theme: "light" },
+] as const) {
+  test(`returns to the selected home row at ${width}px`, async ({ page }) => {
+    test.skip(!site.sections.some(({ id }) => id === "projects"), "This site has no home projects section");
+    await page.setViewportSize({ width, height });
+    await seedTheme(page, theme);
+
+    if (width === 375) {
+      await page.goto("/?return-test");
+      await page.getByRole("button", { name: /menu/i }).click();
+      await page.locator('a[href="#projects"]').click();
+      await expect(page).toHaveURL(/\?return-test#projects$/);
+    } else {
+      await page.goto("/?return-test#projects");
+    }
+
+    await expect(page.locator("#projects > h2")).toBeInViewport();
+    const last = page.locator("#projects a.project-row-link").last();
+    await expect(last).toBeVisible();
+    await last.evaluate((link) => link.scrollIntoView({ block: "center", behavior: "instant" }));
+    await settle(page);
+    const top = await measure(last);
+    const alignment = await page.locator("#projects").evaluate((section) => ({
+      top: section.getBoundingClientRect().top,
+      margin: parseFloat(getComputedStyle(section).scrollMarginTop),
+    }));
+    expect(Math.abs(alignment.top - alignment.margin)).toBeGreaterThan(12);
+
+    if (width === 1440) {
+      await last.focus();
+      await page.keyboard.press("Enter");
+    } else {
+      await last.click();
+    }
+    await expect(footer(page)).toBeVisible();
+    await page.goBack();
+    await expectPosition(page, last, top);
+    await page.goForward();
+    await expect(footer(page)).toBeVisible();
+    await footer(page).click();
+    await expectPosition(page, last, top);
+
+    // The same history entry can lead to the index via the header, which
+    // shouldn't replay its older card snapshot.
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    if (width === 375) await page.getByRole("button", { name: /menu/i }).click();
+    const indexLink = width === 375
+      ? page.getByRole("dialog").locator('a[href="/projects"]')
+      : page.locator('.compact-header a[href="/projects"]');
+    await indexLink.click();
+    await expect(page).toHaveURL(/\/projects$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\?return-test#projects$/);
+    await expect(last).toBeVisible();
+    await settle(page);
+    expect(Math.abs(await measure(last) - top)).toBeGreaterThan(12);
+    await page.reload();
+    await expect(page.locator("#projects > h2")).toBeInViewport();
+  });
+}
+
+test("keeps snapshots independent for home entries with identical URLs", async ({ page }) => {
+  test.skip(!site.sections.some(({ id }) => id === "projects"), "This site has no home projects section");
+  await page.goto("/#projects");
+  const first = sectionLink(page, "charlie");
+  const second = sectionLink(page, "foxtrot");
+  await first.evaluate((link) => link.scrollIntoView({ block: "center", behavior: "instant" }));
+  const firstTop = await measure(first);
+  await first.click();
+  await expect(footer(page)).toBeVisible();
+
+  // Return to home via the breadcrumbs' link, then enter the same fragment
+  // through a native link-style traversal, creating a second source entry.
+  await page.getByRole("navigation", { name: "Breadcrumb" }).locator('a[href="/"]').click();
+  await second.waitFor();
+  await page.evaluate(() => { window.location.hash = "#projects"; });
+  await second.evaluate((link) => link.scrollIntoView({ block: "center", behavior: "instant" }));
+  const secondTop = await measure(second);
+  await second.click();
+  await expect(footer(page)).toBeVisible();
+  await page.goBack();
+  await expectPosition(page, second, secondTop);
+
+  await page.goBack();
+  await page.goBack();
+  await expect(footer(page)).toBeVisible();
+  await page.goBack();
+  await expectPosition(page, first, firstTop);
+});
+
+function holdReadme(page: Page) {
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => { release = resolve; });
+  const routeReady = page.route("**/api/v1/github/readme/**", async (route) => {
+    await waiting;
+    await route.fulfill({ json: answer });
+  });
+  return { routeReady, release };
+}
+
+const disclosure = (page: Page) => page.locator("#readme details");
+
+async function expectReadmeAlignment(page: Page) {
+  const offset = () => page.locator("#readme").evaluate((section) => {
+    const top = section.querySelector("h2")!.getBoundingClientRect().top;
+    const margin = parseFloat(getComputedStyle(section).scrollMarginTop);
+    const headerBottom = document.querySelector(".compact-header")!.getBoundingClientRect().bottom;
+    return { delta: Math.abs(top - margin), clearance: top - headerBottom };
+  });
+  await expect(disclosure(page)).toHaveJSProperty("open", true);
+  await expect.poll(async () => (await offset()).delta).toBeLessThanOrEqual(12);
+  await settle(page);
+  const position = await offset();
+  expect(position.delta).toBeLessThanOrEqual(12);
+  expect(position.clearance).toBeGreaterThanOrEqual(0);
+}
+
+for (const width of [375, 1440]) {
+  test(`aligns a delayed README deep link after expansion at ${width}px`, async ({ page }) => {
+    test.skip(site.features?.github === "off", "This site hides GitHub panels");
+    await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+    const { routeReady, release } = holdReadme(page);
+    await routeReady;
+    await page.goto("/projects/foxtrot#readme");
+    await expect(page.locator("#readme .readme-skeleton")).toBeVisible();
+    release();
+    await expectReadmeAlignment(page);
+  });
+}
+
+test("opens a direct link to a locally rendered footnote", async ({ page }) => {
+  test.skip(site.features?.github === "off", "This site hides GitHub panels");
+  await page.goto("/projects/foxtrot#user-content-fn-details");
+  await expect(disclosure(page)).toHaveJSProperty("open", true);
+  await expect(page.locator("#user-content-fn-details")).toBeInViewport();
+});
+
+for (const departure of ["scroll", "fragment"] as const) {
+  test(`drops a pending README reposition after a ${departure} change`, async ({ page }) => {
+    test.skip(site.features?.github === "off", "This site hides GitHub panels");
+    const { routeReady, release } = holdReadme(page);
+    await routeReady;
+    await page.goto("/projects/foxtrot#readme");
+    await expect(page.locator("#readme .readme-skeleton")).toBeVisible();
+    if (departure === "scroll") {
+      await page.evaluate(() => window.scrollTo({ top: 160, behavior: "instant" }));
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+      await page.keyboard.press("Home");
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    } else {
+      await page.evaluate(() => { window.location.hash = "#built-with"; });
+      await expect(page).toHaveURL(/#built-with$/);
+    }
+    release();
+    await expect(disclosure(page)).toHaveJSProperty("open", false);
+    await settle(page);
+    if (departure === "scroll") expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    else await expect(page.locator("#built-with > h2")).toBeInViewport();
+  });
+}
+
+test("controls the README with native keys and same-document fragments", async ({ page }) => {
+  test.skip(site.features?.github === "off", "This site hides GitHub panels");
+  await page.goto("/projects/foxtrot");
+  const summary = page.getByText("read full README", { exact: true });
+  const source = page.getByRole("link", { name: "read on GitHub" });
+  const firstNote = page.locator("[data-footnote-ref]");
+  await expect(disclosure(page)).toHaveJSProperty("open", false);
+  await expect(source).toHaveAttribute("href", answer.html_url);
+  await expect(source).toHaveAttribute("target", "_blank");
+  await expect(source).toHaveAttribute("rel", "noopener noreferrer");
+  await summary.press("Enter");
+  await expect(disclosure(page)).toHaveJSProperty("open", true);
+  await firstNote.press("Enter");
+  await expect(page).toHaveURL(/#user-content-fn-details$/);
+  await page.locator("[data-footnote-backref]").press("Enter");
+  await expect(page).toHaveURL(/#user-content-fnref-details$/);
+  await summary.press("Space");
+  await expect(disclosure(page)).toHaveJSProperty("open", false);
+  await summary.press("Tab");
+  await expect(source).toBeFocused();
+  await page.evaluate(() => { window.location.hash = "#readme"; });
+  await expectReadmeAlignment(page);
+  await page.getByRole("link", { name: "all projects", exact: true }).click();
+  await page.locator('a[href="/projects/echo"]').click();
+  await expect(disclosure(page)).toHaveJSProperty("open", false);
+});

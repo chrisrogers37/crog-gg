@@ -3,6 +3,7 @@ import {
   cloneElement,
   isValidElement,
   useEffect,
+  useRef,
   useState,
   type ComponentProps,
 } from "react";
@@ -13,6 +14,8 @@ import {
   githubService,
   type Readme,
 } from "../../../services/githubService";
+import { EXTERNAL } from "../../../content/links";
+import { readmeDocument } from "./readmeDocument";
 import { githubUrl } from "../../../utils/projectLinks";
 import {
   isLocalDevUrl,
@@ -66,6 +69,8 @@ interface GitHubReadmeProps {
    * its section out.
    */
   onMissing?: () => void;
+  /** Once the fetch has settled and the disclosure (if any) is in the DOM. */
+  onSettled?: (disclosure: HTMLDetailsElement | null) => void;
 }
 
 /**
@@ -82,7 +87,9 @@ export function GitHubReadme({
   repoName,
   className = "",
   onMissing,
+  onSettled,
 }: GitHubReadmeProps) {
+  const disclosure = useRef<HTMLDetailsElement>(null);
   const [readme, setReadme] = useState<Readme | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -117,6 +124,10 @@ export function GitHubReadme({
       ignore = true;
     };
   }, [owner, repoName, onMissing]);
+
+  useEffect(() => {
+    if (!isLoading) onSettled?.(disclosure.current);
+  }, [isLoading, onSettled]);
 
   if (isLoading) {
     return (
@@ -153,43 +164,47 @@ export function GitHubReadme({
 
   return (
     <div className={`card github-readme ${className}`}>
-      <article className="readme-content">
-        <ReactMarkdown
-          remarkPlugins={[remarkGfm]}
-          rehypePlugins={[rehypeHighlight]}
-          components={{
-            // Relative links and images resolve against the README on GitHub,
-            // not against this site (utils/readmeLinks.ts).
-            a: ({ href, children }) => {
-              if (isLocalDevUrl(href)) return <span>{children}</span>;
-              const target = readmeHref(href, readme);
-              const external = target?.startsWith("http");
-              return (
-                <a
-                  href={target}
-                  target={external ? "_blank" : undefined}
-                  rel={external ? "noopener noreferrer" : undefined}
-                >
-                  {children}
-                </a>
-              );
-            },
-            img: ({ src, alt }) => (
-              <img
-                src={readmeImageSrc(src, readme)}
-                alt={alt || ""}
-                loading="lazy"
-                className="readme-image"
-              />
-            ),
-            table: ReadmeTable,
-            input: TaskCheckbox,
-            pre: ReadmeCodeBlock,
-          }}
-        >
-          {readme.text}
-        </ReactMarkdown>
-      </article>
+      <details ref={disclosure} className="readme-disclosure">
+        <summary>read full README</summary>
+        <article className="readme-content">
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm]}
+            rehypePlugins={[rehypeHighlight, () => readmeDocument(readme.htmlUrl)]}
+            components={{
+              // Relative links and images resolve against the README on GitHub,
+              // not against this site (utils/readmeLinks.ts).
+              a: ({ node: _node, href, children, ...props }) => {
+                if (isLocalDevUrl(href)) return <span>{children}</span>;
+                const target = readmeHref(href, readme);
+                const external = target?.startsWith("http");
+                return (
+                  <a
+                    href={target}
+                    {...props}
+                    {...(external ? EXTERNAL : {})}
+                  >
+                    {children}
+                  </a>
+                );
+              },
+              img: ({ src, alt }) => (
+                <img
+                  src={readmeImageSrc(src, readme)}
+                  alt={alt || ""}
+                  loading="lazy"
+                  className="readme-image"
+                />
+              ),
+              table: ReadmeTable,
+              input: TaskCheckbox,
+              pre: ReadmeCodeBlock,
+            }}
+          >
+            {readme.text}
+          </ReactMarkdown>
+        </article>
+      </details>
+      <a className="readme-source" href={readme.htmlUrl} {...EXTERNAL}>read on GitHub</a>
     </div>
   );
 }

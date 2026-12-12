@@ -51,6 +51,14 @@ const INSETS = {
   landscape: { "--safe-left": "47px", "--safe-right": "47px", "--safe-bottom": "21px" },
 };
 
+const DEVICE_PROFILES = [
+  { prefix: "webkit-portrait", engine: "webkit", options: IPHONE, menu: true, probe: "probe" },
+  { prefix: "webkit-landscape", engine: "webkit", options: IPHONE_LANDSCAPE, probe: "probeLandscape" },
+  { prefix: "simulated-insets-portrait", engine: "webkit", options: IPHONE, insets: INSETS.portrait, menu: true },
+  { prefix: "simulated-insets-landscape-844", engine: "chromium", options: LANDSCAPE_844, insets: INSETS.landscape },
+  { prefix: "simulated-insets-landscape-750", engine: "webkit", options: IPHONE_LANDSCAPE, insets: INSETS.landscape },
+];
+
 const CHUNK = 6000; // CSS px per full-page shot; a longer page is shot in parts
 const MAX_PARTS = 5;
 // What a page shows while it loads: the home, projects, project and repo-stats placeholders, and the README's.
@@ -86,6 +94,7 @@ const report = {
   menus: [],
   pressed: { rows: [] },
   webkit: {},
+  deviceProfiles: DEVICE_PROFILES.map(({ prefix, engine, options }) => ({ prefix, engine, viewport: options.viewport })),
   simulated: [],
   compare: [],
   comparePairs: 0,
@@ -163,7 +172,10 @@ async function openContext(browser, options, theme = "light", insets = null) {
   }
   if (insets) {
     await context.addInitScript((values) => {
-      for (const [name, value] of Object.entries(values)) document.documentElement.style.setProperty(name, value);
+      // The init script can run before the parser creates <html>.
+      document.addEventListener("DOMContentLoaded", () => {
+        for (const [name, value] of Object.entries(values)) document.documentElement.style.setProperty(name, value);
+      }, { once: true });
     }, insets);
   }
   await context.route(SPOTIFY, (route) => route.abort());
@@ -399,26 +411,34 @@ function githubOwner() {
   return site.github.username;
 }
 
+async function routeCatalogue(page, index, projects) {
+  const files = { "index.yaml": index, ...projects };
+  await page.route("**/content/projects/catalogue.json", (route) => route.fulfill({
+    json: Object.fromEntries(Object.entries(files).map(([file, data]) => [file, JSON.stringify(data)])),
+  }));
+  // Before/after views can still run against a build which fetches each YAML separately.
+  for (const [file, data] of Object.entries(files)) {
+    await page.route(`**/content/projects/${file}`, (route) => route.fulfill({ json: data }));
+  }
+}
+
 /* A project page with every control a standard project page can show, as the spec's fixture has: a repo, a demo that
    differs from the url, a README. The static server answers the unknown slug with 404.html, the app shell, which
    renders the route once the routed project list arrives. */
 async function routeFixture(page) {
   const owner = githubOwner();
-  await page.route("**/content/projects/index.yaml", (route) => route.fulfill({ json: { projects: ["phone-fixture.yaml"] } }));
-  await page.route("**/content/projects/phone-fixture.yaml", (route) =>
-    route.fulfill({
-      json: {
-        id: "phone-fixture",
-        title: "Phone fixture",
-        description: "A fixture.",
-        icon: "📱",
-        category: "web-app",
-        url: `https://github.com/${owner}/phone-fixture`,
-        demo: "https://demo.example.org/",
-        technologies: ["TypeScript"],
-      },
-    }),
-  );
+  await routeCatalogue(page, { projects: ["phone-fixture.yaml"] }, {
+    "phone-fixture.yaml": {
+      id: "phone-fixture",
+      title: "Phone fixture",
+      description: "A fixture.",
+      icon: "📱",
+      category: "web-app",
+      url: `https://github.com/${owner}/phone-fixture`,
+      demo: "https://demo.example.org/",
+      technologies: ["TypeScript"],
+    },
+  });
   await page.route("https://demo.example.org/**", (route) =>
     route.fulfill({ contentType: "text/html", body: "<!doctype html><title>demo</title><p>A demo.</p>" }),
   );
@@ -428,22 +448,17 @@ async function routeFixture(page) {
    label on the brand's dark surface, as the spec's fixture has. */
 async function routeFeaturedFixture(page) {
   const owner = githubOwner();
-  await page.route("**/content/projects/index.yaml", (route) =>
-    route.fulfill({ json: { projects: ["brand-fixture.yaml"], featured: "brand-fixture.yaml" } }),
-  );
-  await page.route("**/content/projects/brand-fixture.yaml", (route) =>
-    route.fulfill({
-      json: {
-        id: "brand-fixture",
-        title: "Brand fixture",
-        description: "A fixture.",
-        brand: "claudfather",
-        category: "tool",
-        github: `https://github.com/${owner}/brand-fixture`,
-        technologies: ["TypeScript"],
-      },
-    }),
-  );
+  await routeCatalogue(page, { projects: ["brand-fixture.yaml"], featured: "brand-fixture.yaml" }, {
+    "brand-fixture.yaml": {
+      id: "brand-fixture",
+      title: "Brand fixture",
+      description: "A fixture.",
+      brand: "claudfather",
+      category: "tool",
+      github: `https://github.com/${owner}/brand-fixture`,
+      technologies: ["TypeScript"],
+    },
+  });
 }
 
 /* The box of `locator` grown by `pad` and kept inside the screen. */
@@ -575,27 +590,51 @@ const readInsets = (page) =>
     };
   });
 
-/* The device shots of acceptance 3: the screen at the top of /, at the foot of /, the open menu (and its end), /projects,
-   and a project page at its README. */
-async function deviceShots(page, prefix, { menu, readings }) {
+async function requireDeviceView(page, path, locator) {
+  if (page.url() !== PR + path) throw new Error(`expected ${PR + path}, landed at ${page.url()}`);
+  await locator.waitFor({ state: "visible" });
+}
+
+/* Capture only after verifying the intended screen. A failed view leaves the other attempts running. */
+async function deviceShots(page, { prefix, menu, insets }) {
   await attempt(`${prefix} home`, async () => {
     await page.goto(PR + "/", { waitUntil: "load", timeout: 60000 });
     await settle(page);
-    if (readings) report.simulated.push({ prefix, ...(await readInsets(page)) });
+    await requireDeviceView(page, "/", page.locator(".home-hero #home-heading"));
+    if (insets) {
+      const readings = await readInsets(page);
+      report.simulated.push({ prefix, ...readings });
+      const sides = {
+        "--safe-top": readings.safeTop,
+        "--safe-right": readings.safeRight,
+        "--safe-bottom": readings.safeBottom,
+        "--safe-left": readings.safeLeft,
+      };
+      for (const [name, value] of Object.entries(insets)) {
+        if (sides[name] !== value) throw new Error(`expected ${name}=${value}, measured ${sides[name]}`);
+      }
+    }
     await shot(page, `${prefix}-home.png`);
   });
   await attempt(`${prefix} footer`, async () => {
+    const footer = page.locator("footer.footer");
+    await requireDeviceView(page, "/", footer);
     await toBottom(page);
+    await requireViewport(page, footer);
     await shot(page, `${prefix}-footer.png`);
   });
   if (menu) {
+    const dialog = page.locator("dialog.mobile-menu[open]");
+    const content = dialog.locator(".mobile-menu-content");
     await attempt(`${prefix} menu`, async () => {
       await toTop(page);
       await openMenu(page);
+      await requireDeviceView(page, "/", content);
       await shot(page, `${prefix}-menu.png`);
-      await page.locator(".mobile-menu-content").evaluate((el) => {
-        el.scrollTop = el.scrollHeight;
-      });
+    });
+    await attempt(`${prefix} menu-end`, async () => {
+      await requireDeviceView(page, "/", content);
+      await content.evaluate((el) => { el.scrollTop = el.scrollHeight; });
       await page.waitForTimeout(250);
       await shot(page, `${prefix}-menu-end.png`);
     });
@@ -603,53 +642,49 @@ async function deviceShots(page, prefix, { menu, readings }) {
   await attempt(`${prefix} projects`, async () => {
     await page.goto(PR + "/projects", { waitUntil: "load", timeout: 60000 });
     await settle(page);
+    await requireDeviceView(page, "/projects", page.locator('.projects-page section[aria-label="Projects"] a[href^="/projects/"]').first());
     await shot(page, `${prefix}-projects.png`);
   });
   await attempt(`${prefix} readme`, async () => {
-    await page.goto(PR + STANDARD, { waitUntil: "load", timeout: 60000 });
+    const path = STANDARD + "#readme";
+    await page.goto(PR + path, { waitUntil: "load", timeout: 60000 });
     await settle(page);
-    await page.evaluate(() => document.querySelector("#readme")?.scrollIntoView({ block: "start", behavior: "instant" }));
-    await page.waitForTimeout(300);
+    const paragraph = page.locator("#readme article.readme-content p").filter({ hasText: "A first paragraph of text" });
+    await requireDeviceView(page, path, paragraph);
+    await paragraph.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
+    await requireViewport(page, paragraph);
     await shot(page, `${prefix}-readme.png`);
   });
 }
 
-async function webkitPhase(wk, cr) {
-  if (!wk) {
-    report.errors.push({ where: "webkit", error: "WebKit did not start; no WebKit shots and no env() probe" });
-    return;
+async function requireViewport(page, locator) {
+  const box = await locator.boundingBox();
+  const viewport = page.viewportSize();
+  if (!box || box.x + box.width <= 0 || box.y + box.height <= 0 || box.x >= viewport.width || box.y >= viewport.height) {
+    throw new Error(`${locator} is outside the viewport`);
   }
-  // WebKit's iPhone profiles as they are: the notch and the home bar are not drawn and every inset reads 0.
-  for (const [prefix, options, menu] of [
-    ["webkit-portrait", IPHONE, true],
-    ["webkit-landscape", IPHONE_LANDSCAPE, false],
-  ]) {
-    const { context, page } = await open(wk, options, "light");
-    try {
-      await attempt(`${prefix} env probe`, async () => {
-        await page.goto(PR + "/", { waitUntil: "load", timeout: 60000 });
-        await settle(page);
-        const sides = await envProbe(page);
-        if (menu) report.webkit.probe = sides;
-        else report.webkit.probeLandscape = sides;
-      });
-      await deviceShots(page, prefix, { menu, readings: false });
-    } finally {
-      await context.close();
-    }
-  }
-  // The same shots with iPhone 13's insets put on <html>: what the CSS does when the insets are not 0.
-  for (const [prefix, browser, options, insets, menu] of [
-    ["simulated-insets-portrait", wk, IPHONE, INSETS.portrait, true],
-    ["simulated-insets-landscape-844", cr, LANDSCAPE_844, INSETS.landscape, false],
-    ["simulated-insets-landscape-750", wk, IPHONE_LANDSCAPE, INSETS.landscape, false],
-  ]) {
-    const { context, page } = await open(browser, options, "light", insets);
-    try {
-      await deviceShots(page, prefix, { menu, readings: true });
-    } finally {
-      await context.close();
-    }
+}
+
+async function webkitPhase(browsers) {
+  for (const profile of DEVICE_PROFILES) {
+    const { prefix, engine, options, insets, probe } = profile;
+    const browser = browsers[engine];
+    if (!browser) continue;
+    await attempt(`${prefix} context`, async () => {
+      const { context, page } = await open(browser, options, "light", insets);
+      try {
+        if (probe) {
+          await attempt(`${prefix} env probe`, async () => {
+            await page.goto(PR + "/", { waitUntil: "load", timeout: 60000 });
+            await settle(page);
+            report.webkit[probe] = await envProbe(page);
+          });
+        }
+        await deviceShots(page, profile);
+      } finally {
+        await context.close();
+      }
+    });
   }
 }
 
@@ -692,7 +727,7 @@ async function comparePhase(browser) {
 // Build 3: what changes on a phone. A region is the element's rows at the screen's width; "home" is the whole page.
 const B3 = [
   { item: "journey", path: "/", region: "#journey", themes: ["light", "dark"] },
-  { item: "readme", path: () => STANDARD, region: "#readme", themes: ["light", "dark"] },
+  { item: "readme", path: () => STANDARD + "#readme", region: "#readme", themes: ["light", "dark"] },
   { item: "repository", path: () => STANDARD, region: "#repository", themes: ["light"] },
   { item: "actions", path: "/", region: "#about .action-buttons", pad: 24, themes: ["light"] },
   { item: "home", path: "/", region: null, themes: ["light"] },
@@ -808,7 +843,10 @@ function render() {
 
   lines.push("## Acceptance 3: WebKit's iPhone profiles and simulated insets", "");
   lines.push(report.webkit.probe ? `webkit iPhone insets: ${report.webkit.probe.join(" ")}` : "webkit iPhone insets: not measured", "");
-  if (report.webkit.probeLandscape) lines.push(`webkit iPhone landscape insets: ${report.webkit.probeLandscape.join(" ")}`, "");
+  lines.push(report.webkit.probeLandscape ? `webkit iPhone landscape insets: ${report.webkit.probeLandscape.join(" ")}` : "webkit iPhone landscape insets: not measured", "");
+  lines.push(...table(["profile", "engine", "viewport"], report.deviceProfiles.map(({ prefix, engine, viewport }) =>
+    [prefix, engine, `${viewport.width} × ${viewport.height}`]
+  )), "");
   lines.push(
     "Insets put on <html> (iPhone 13's: portrait top 47 and bottom 34; landscape left and right 47, bottom 21) and what the page's CSS made of them:",
     "",
@@ -893,7 +931,7 @@ try {
   await phase("pages", pagesPhase);
   await phase("acceptance 4", () => acceptance4(chromiumBrowser));
   await phase("acceptance 2: pressed", () => pressedPhase(chromiumBrowser));
-  await phase("acceptance 3: webkit and simulated insets", () => webkitPhase(webkitBrowser, chromiumBrowser));
+  await phase("acceptance 3: webkit and simulated insets", () => webkitPhase({ webkit: webkitBrowser, chromium: chromiumBrowser }));
   await phase("acceptance 6: desktop compare", () => comparePhase(chromiumBrowser));
   await phase("build 3: before and after", () => beforeAfterPhase(chromiumBrowser));
 } finally {
@@ -921,6 +959,22 @@ if (DESKTOP_UNCHANGED) {
     report.compare.length === 0 ? "no comparison was made" : report.compare.map((result) => `${result.page} ${result.theme}: ${result.differing ?? "not compared"}`).join("; "),
   );
 }
+const expectedDeviceFiles = DEVICE_PROFILES.flatMap(({ prefix, menu }) =>
+  ["home", "footer", "projects", "readme", ...(menu ? ["menu", "menu-end"] : [])].map((view) => `${prefix}-${view}.png`)
+);
+const recorded = new Set(report.files);
+const missingEvidence = expectedDeviceFiles.filter((name) => !recorded.has(name) || !existsSync(out(name)));
+if (!report.browsers.webkit) missingEvidence.push("WebKit version");
+const measured = (sides) => Array.isArray(sides) && sides.length === 4 &&
+  sides.every((side) => typeof side === "string" && /^\d+(?:\.\d+)?px$/.test(side));
+for (const { prefix, probe } of DEVICE_PROFILES) {
+  if (probe && !measured(report.webkit[probe])) missingEvidence.push(`${prefix} inset reading`);
+}
+gate(
+  "Acceptance 3: WebKit version, portrait and landscape insets, and required device screenshots",
+  missingEvidence.length === 0,
+  missingEvidence.length ? `Missing: ${missingEvidence.join(", ")}` : `Both inset readings and all ${expectedDeviceFiles.length} screenshots recorded`,
+);
 await flush();
 const verdicts = report.gates.map((entry) => `- ${entry.pass ? "PASS" : "FAIL"}: ${entry.name} (${entry.detail})`);
 console.log(verdicts.join("\n"));

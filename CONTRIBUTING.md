@@ -26,6 +26,7 @@ Run what CI runs. None of it needs a secret.
 
 - **E2E tests check structure and behaviour, not copy.** See "E2E Test Philosophy" in [CLAUDE.md](CLAUDE.md).
 - **No test pins the owner's content (#191).** Unit tests read `site.example/`, a fictional site, through `virtual:site-config` and `@site/`. The rules the owner's own content must meet are `src/site-check/`'s, and they run against the active site. E2E reads the active site's sections, bio and projects from `e2e/site.ts`. So a fork's edits to `site/` can't turn a test red unless they break something.
+- **A portfolio may list just one featured project.** E2E checks the expected featured link even when there are zero ordinary rows. Row-specific cases use a routed fixture or skip only where the active site has no row to exercise.
 - **Break the code a new test guards, and watch the test fail.** A test that passes either way checks nothing.
 
 ## Pressing SUMMON NEW LORE on a preview

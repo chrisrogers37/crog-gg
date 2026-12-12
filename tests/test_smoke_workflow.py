@@ -1,11 +1,14 @@
-"""Exercise the real workflow shell with a mocked GitHub branch-head lookup.
+"""Exercise the real workflow shell with mocked GitHub and deployment responses.
 
 No deployment is contacted and the fixture credentials are invented.
 """
 
+import json
 import os
 import subprocess
+import sys
 from pathlib import Path
+from textwrap import dedent
 
 import pytest
 import yaml
@@ -14,13 +17,61 @@ WORKFLOW = yaml.safe_load((Path(__file__).resolve().parents[1] / ".github/workfl
 JOBS = WORKFLOW["jobs"]
 
 
+def sitemap(*paths):
+    locations = "".join(f"<url><loc>https://canonical.example{path}</loc></url>" for path in paths)
+    return f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{locations}</urlset>'
+
+
+DEPLOYED_ASSETS = {
+    "/": ["200", "text/html", "<h1>Home</h1>"],
+    "/content/projects/index.yaml": ["200", "text/yaml", 'projects: ["file.yaml"]'],
+    "/content/projects/file.yaml": ["200", "text/yaml", 'id: "project-id"'],
+    "/content/projects/catalogue.json": ["200", "application/json", "{}"],
+    "/content/bio.yaml": ["200", "text/yaml", "biography: example"],
+    "/sitemap.xml": ["200", "application/xml", sitemap("/", "/projects", "/projects/project-id")],
+    "/projects/project-id": ["200", "text/html", "<h1>Project</h1>"],
+    "/api/health": ["503", "application/json", '{"checks": {}}'],
+}
+
+
 @pytest.fixture
 def run_step(tmp_path):
     fake_curl = tmp_path / "curl"
-    fake_curl.write_text(
-        '#!/bin/bash\nprintf "%s\\n" "$*" >> "$CURL_LOG"\n'
-        'printf "%s\\n%s" "$BRANCH_REPLY" "$BRANCH_CODE"\nexit "$CURL_EXIT"\n'
-    )
+    fake_curl.write_text(f"#!{sys.executable}\n" + dedent(r"""
+            import json
+            import os
+            import sys
+            from pathlib import Path
+
+            args = sys.argv[1:]
+            url, = [arg for arg in args if arg.startswith("https://")]
+            with Path(os.environ["CURL_LOG"]).open("a") as log:
+                log.write(url + " " + " ".join(args) + "\n")
+
+            if url.startswith("https://api.github.com/"):
+                print(os.environ["BRANCH_REPLY"])
+                print(os.environ["BRANCH_CODE"], end="")
+                sys.exit(int(os.environ["CURL_EXIT"]))
+
+            if not url.startswith(os.environ["BASE"] + "/"):
+                sys.exit("unexpected request outside the selected deployment")
+            path = url[len(os.environ["BASE"]):]
+            responses = json.loads(os.environ["RESPONSES"])
+            status, content_type, body = responses.get(path, ["404", "text/html", "<h1>Not found</h1>"])
+            if status == "000":
+                sys.exit(7)
+            if "-f" in args and int(status) >= 400:
+                sys.exit(22)
+            if "-I" in args:
+                body = "HTTP/2 " + status + "\nContent-Security-Policy: default-src 'self'\n"
+            if "-o" in args:
+                Path(args[args.index("-o") + 1]).write_text(body)
+            else:
+                print(body, end="")
+            if "-w" in args:
+                template = args[args.index("-w") + 1].replace(r"\n", "\n")
+                print(template.replace("%{http_code}", status).replace("%{content_type}", content_type), end="")
+            """).lstrip())
     fake_curl.chmod(0o755)
 
     def run(job="eligibility", **overrides):
@@ -29,7 +80,7 @@ def run_step(tmp_path):
         curl_log = tmp_path / "curl-log"
         env = {
             **os.environ,
-            "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+            "PATH": os.pathsep.join([str(tmp_path), str(Path(sys.executable).parent), os.environ["PATH"]]),
             "GITHUB_OUTPUT": str(output),
             "GITHUB_STEP_SUMMARY": str(summary),
             "ENVIRONMENT": "Preview",
@@ -43,6 +94,7 @@ def run_step(tmp_path):
             "BRANCH_CODE": "200",
             "CURL_EXIT": "0",
             "CURL_LOG": str(curl_log),
+            "RESPONSES": json.dumps(DEPLOYED_ASSETS),
             "BASE": "https://deployment.example",
             "BYPASS": "fixture-bypass-credential",
             **overrides,
@@ -135,3 +187,67 @@ def test_only_the_conditional_smoke_job_receives_the_bypass_secret():
     assert JOBS["smoke"]["env"]["BYPASS"] == (
         "${{ needs.eligibility.outputs.use_bypass == 'true' && secrets.VERCEL_AUTOMATION_BYPASS_SECRET || '' }}"
     )
+
+
+def assert_protected_requests_stay_on_deployment(requests):
+    protected = [request for request in requests.splitlines() if "fixture-bypass-credential" in request]
+    assert protected
+    assert all(request.split()[0].startswith("https://deployment.example/") for request in protected)
+
+
+@pytest.mark.parametrize(
+    "index, record, slug",
+    [
+        ('projects: ["file.yaml"]', 'id: "project-id"', "project-id"),
+        ("projects:\n  - file.yaml", "id: on", "on"),
+    ],
+)
+def test_smoke_uses_the_sitemap_path_on_the_verified_host(run_step, index, record, slug):
+    path = f"/projects/{slug}"
+    assets = {
+        **DEPLOYED_ASSETS,
+        "/content/projects/index.yaml": ["200", "text/yaml", index],
+        "/content/projects/file.yaml": ["200", "text/yaml", record],
+        "/sitemap.xml": ["200", "application/xml", sitemap("/", "/projects", path)],
+        path: ["200", "text/html", "<h1>Project</h1>"],
+    }
+    result, _, _, requests = run_step(job="smoke", RESPONSES=json.dumps(assets))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"ok    a project deep link ({path}) returns 200" in result.stdout
+    assert f"https://deployment.example{path}\n" in requests
+    assert "/content/projects/file.yaml" not in requests
+    assert "canonical.example" not in requests
+    assert_protected_requests_stay_on_deployment(requests)
+
+
+@pytest.mark.parametrize(
+    "path, response, failure",
+    [
+        ("/sitemap.xml", ["200", "application/xml", ""], "no valid project detail path"),
+        ("/sitemap.xml", ["200", "application/xml", sitemap("/", "/projects")], "no valid project detail path"),
+        ("/sitemap.xml", ["200", "application/xml", "<broken"], "no valid project detail path"),
+        ("/sitemap.xml", ["200", "application/xml", "<urlset/>"], "no valid project detail path"),
+        (
+            "/sitemap.xml",
+            ["200", "application/xml", sitemap("/projects/nested/id", "/projects/id?query", "/projects/id#fragment")],
+            "no valid project detail path",
+        ),
+        ("/sitemap.xml", ["503", "text/plain", ""], "/sitemap.xml could not be downloaded"),
+        ("/sitemap.xml", ["000", "", ""], "/sitemap.xml could not be downloaded"),
+        ("/content/projects/index.yaml", ["404", "text/plain", ""], "/content/projects/index.yaml returns 200"),
+        ("/content/projects/index.yaml", ["200", "text/html", ""], "/content/projects/index.yaml is served as HTML"),
+        ("/content/projects/index.yaml", ["200", "", ""], "/content/projects/index.yaml has no content type"),
+        ("/content/projects/catalogue.json", ["404", "text/plain", ""], "/content/projects/catalogue.json returns 200"),
+        ("/projects/project-id", ["404", "text/html", ""], "a project deep link (/projects/project-id) returns 200"),
+    ],
+)
+def test_smoke_reports_errors_and_keeps_checking(run_step, path, response, failure):
+    result, _, _, requests = run_step(job="smoke", RESPONSES=json.dumps({**DEPLOYED_ASSETS, path: response}))
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert f"FAIL  {failure}" in result.stdout
+    assert "ok    /content/bio.yaml returns 200" in result.stdout
+    assert "ok    an unknown path returns 404" in result.stdout
+    assert "ok    /api/health answers JSON (503)" in result.stdout
+    if path == "/content/projects/index.yaml":
+        assert "ok    a project deep link (/projects/project-id) returns 200" in result.stdout
+    assert_protected_requests_stay_on_deployment(requests)

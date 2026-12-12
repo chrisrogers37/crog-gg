@@ -8,6 +8,7 @@ import {
   type SectionMenu,
 } from "../MobileMenu/sectionMenu";
 import { useContentLoader, useFeatures } from "../../../hooks";
+import { commitProjectLocation } from "../../../pages/Home/projectReturn";
 import "./Layout.css";
 
 /**
@@ -57,6 +58,11 @@ function useScrollToTopOnNavigate() {
 export function Layout() {
   const [sectionMenu, setSectionMenu] = useState<SectionMenu | null>(null);
   useScrollToTopOnNavigate();
+  const location = useLocation();
+  const navigation = useNavigationType();
+  useLayoutEffect(() => {
+    commitProjectLocation(location, navigation);
+  }, [location, navigation]);
 
   // Load content here rather than in a page component: Layout wraps every
   // route, so content is fetched no matter which route the user enters on.

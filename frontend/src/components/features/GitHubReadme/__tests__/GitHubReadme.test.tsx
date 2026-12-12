@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { githubService } from "../../../../services/githubService";
 import { GitHubReadme } from "../GitHubReadme";
@@ -58,11 +58,59 @@ describe("GitHubReadme", () => {
 
     render(<GitHubReadme owner="someone" repoName="example" />);
 
-    expect(await screen.findByRole("checkbox", { name: /done/i })).toBeChecked();
+    const summary = await screen.findByText("read full README");
+    expect(summary.closest("details")).not.toHaveAttribute("open");
+    fireEvent.click(summary);
+    expect(screen.getByRole("checkbox", { name: /done/i })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: /to do/i })).not.toBeChecked();
     const table = screen.getByRole("table");
     // A box a keyboard can reach, since it may need scrolling sideways.
     expect(table.parentElement).toHaveClass("readme-table");
     expect(table.parentElement).toHaveAttribute("tabindex", "0");
+  });
+  it.each([1, 2])("places an authored h%s at level 3 and keeps footnote targets local", async (rank) => {
+    const htmlUrl = "https://github.com/someone/example/blob/main/README.md";
+    vi.spyOn(githubService, "getReadme").mockResolvedValue({
+      text: `${"#".repeat(rank)} A **title**
+
+[Contents](#a-title) and [encoded](#footnote%2Dlabel).
+
+First[^note] and again[^note].
+
+${"#".repeat(rank + 1)} Nested
+
+###### Deep
+
+[^note]: Extra information.`,
+      htmlUrl,
+      downloadUrl: "https://raw.githubusercontent.com/someone/example/main/README.md",
+    });
+    render(<GitHubReadme owner="someone" repoName="example" />);
+    const source = await screen.findByRole("link", { name: "read on GitHub" });
+    expect(source).toHaveAttribute("href", htmlUrl);
+    expect(source).toHaveAttribute("target", "_blank");
+    fireEvent.click(screen.getByText("read full README"));
+
+    expect(screen.getByRole("heading", { name: "A title", level: 3 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Nested", level: 4 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Deep", level: 9 - rank })).toBeInTheDocument();
+    const contents = screen.getByRole("link", { name: "Contents" });
+    expect(contents).toHaveAttribute("href", `${htmlUrl}#a-title`);
+    expect(contents).toHaveAttribute("target", "_blank");
+    expect(screen.getByRole("link", { name: "encoded" })).toHaveAttribute("href", "#footnote%2Dlabel");
+    const label = document.getElementById("footnote-label");
+    expect(label).toHaveClass("sr-only");
+    const references = screen.getAllByRole("link", { name: "1" });
+    for (const [index, reference] of references.entries()) {
+      expect(reference).not.toHaveAttribute("target");
+      expect(reference).toHaveAttribute("href", "#user-content-fn-note");
+      expect(reference).toHaveAccessibleDescription("Footnotes");
+      expect(reference).toHaveAttribute("data-footnote-ref");
+      const definition = document.getElementById("user-content-fn-note");
+      const backlink = definition?.querySelectorAll("[data-footnote-backref]")[index];
+      expect(backlink).toHaveAttribute("href", `#${reference.id}`);
+      expect(backlink).toHaveAccessibleName(index === 0 ? "Back to reference 1" : "Back to reference 1-2");
+      expect(backlink).not.toHaveAttribute("target");
+    }
   });
 });

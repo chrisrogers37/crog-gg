@@ -2,7 +2,7 @@
 
 The owner's files live in `site/`, at the repo root:
 - **`site/site.yaml`** is who the site is: the name, the URLs, the socials, the page descriptions, the photos and the copy around the content. The build reads and checks it, and bakes it in ([below](#sitesiteyaml)).
-- **`site/public/content/`** is the content, as YAML. It ships with the repo and loads at run time: the browser fetches each file through a loader in `frontend/src/utils/`. The build also reads the project files, to prerender each project's page (`frontend/scripts/vite-prerender.ts`).
+- **`site/public/content/`** is the content, as YAML. It ships with the repo. Loaders in `frontend/src/utils/` fetch the bio, timeline and photo strip individually. For projects, the browser fetches one generated catalogue.
 - **`site/photos/originals/`** holds the source JPEGs. They stay outside `public/` and are not served. `frontend/scripts/photos/make-variants.py` reads the active site's originals and writes its WebP variants; `SITE_DIR` selects the site as it does for the build. With no originals it does nothing, so the example never borrows the owner's photos.
 
 Everything else in `site/public/` (the photos, the logos, the social card, the icons) is served as is, at the site's root.
@@ -52,14 +52,19 @@ If `timeline.yaml` won't load or doesn't fit, the journey section says so, namin
 - But it's still public: everything in `site/public/` is served as is.
 - **`featured`** (optional): one of the files it lists, shown first and larger, on `/` and `/projects`. A file it doesn't list fails. The projects' loading skeleton draws a featured card, so a site that features none sees its cards move up as they arrive; `site.example/` features one.
 
+Home shows the featured project first when configured, followed by up to six other projects in index order. Its trailing “all projects” link appears when more projects are available on the full index.
+
+The build validates the index and its listed files with the same reader the browser uses. It writes their exact text into `/content/projects/catalogue.json` and uses the same records for prerendered pages and the sitemap. Vite generates the catalogue on demand during development. Keep editing the YAML and leave `catalogue.json` to the generator. When the catalogue fails to load, the home section, project index and project details offer a retry.
+
 **Each project file:**
-- **`id`:** a lowercase slug (`my-project`). It's the page's URL, `/projects/<id>`, and the name of its prerendered file.
+- **`id`:** a lowercase slug (`my-project`) unique among the files in the index. It sets the URL, `/projects/<id>`, and may differ from the YAML filename. A duplicate fails validation and names both files and their shared route.
 - **`title`, `description` and `category`:** required. The description is shared by the homepage, project index, standard detail page and metadata; keep it short and specific.
+- **`detail_notes`** (optional): a YAML sequence of one or more nonempty plain-text paragraphs, displayed in order below the description on standard detail pages. All project YAML is public.
 - **`url`** (optional): the main link, `https`. Without one, the project page's link falls back to `demo`, then `github`. With none of the three, the page shows no link, and its schema names the page itself.
 - **`brand`** (optional): a key from `frontend/src/content/projectPresentation.ts`. It supplies the mark and colors on both lists and standard detail headers. All seven projects on crog.gg use brands. The shared module owns card labels and color bindings, `palette.ts` owns raw colors, and `components/common/ProjectMark.tsx` owns the marks. The dedicated Benzo, Claudfather and Groundskeeper pages reuse those marks too.
 - **`icon`** (optional, legacy): one emoji, written as a YAML escape (`icon: "\U0001F680"`). Existing forks still render it when no brand is selected. Without either field, the mark uses the title's first letter. All marks are decorative; project names remain the accessible link names.
 - **`technologies`** (optional): the list shows them all, in order.
-- **`github`** (optional): a public repo of the site's GitHub owner (`github.username` in `site/site.yaml`, or one of its `allowed_owners`). The API serves no one else's, so another owner's repo shows no stats or README, and `npm run site:check` fails, unless the project has a page of its own (below), which shows neither. Without `github`, a `url` that is a GitHub repo is used instead.
+- **`github`** (optional): a public repo of the site's GitHub owner (`github.username` in `site/site.yaml`, or one of its `allowed_owners`). The API serves no one else's, so another owner's repo shows no stats or README, and `npm run site:check` fails, unless the project has a page of its own (below), which shows neither. Without `github`, a `url` that is a GitHub repo is used instead. The standard page puts the full README in a disclosure alongside a link to its GitHub source. Link to `#readme` to open the disclosure directly.
 - **`demo`** (optional): when it differs from `url` and isn't on github.com, the page embeds it. Its exact origin must then be in `frame-src` in `vercel.json`, or the frame is blocked.
 - **`status`** (optional): `active`, `archived` or `experimental`, on the project's page; its card in the list names it when it isn't `active`.
 - **`share_card`** (optional): the project page's own link preview, where it isn't the site's card: `path` (a PNG in `site/public/`), `width`, `height`, and `alt`, the card's words. Like the site's card, the PNG at `/<name>.png` is rendered from `site/<name>.html` by `node scripts/og-image/render.mjs` (from `frontend/`). `npm run site:check` holds the PNG to its size and, where the site keeps the source, the alt to the source's headline and the line under it (its `h1`, then its `.sub`), and fails on a source that renders a card nothing names.

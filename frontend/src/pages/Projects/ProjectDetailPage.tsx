@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useParams, Link, useLocation, useNavigate } from "react-router";
 import { useProjects, useLoad, useContentStore } from "../../store";
 import type { Project } from "../../types";
@@ -17,7 +17,10 @@ import { githubRepo, hasLiveDemo } from "../../utils/projectLinks";
 import { useGithubOn, useScrollToHash } from "../../hooks";
 import { ProjectMark } from "../../components/common/ProjectMark";
 import { projectBrandStyle } from "../../content/projectPresentation";
+import { ownsReadmeFragment, useReadmeFragment } from "./useReadmeFragment";
 import "./ProjectDetailPage.css";
+
+type ReadmeSettled = (disclosure: HTMLDetailsElement | null) => void;
 
 // react-markdown and highlight.js, in a chunk of their own: fetched only for
 // a page that shows a README, not for Claudfather's, which has none.
@@ -42,15 +45,22 @@ function ReadmeFallback() {
  * The README's section, left out once the reply says the repo has none. Keyed
  * by repo where it's used, so another project's page starts afresh.
  */
-function ReadmeSection({ owner, name }: { owner: string; name: string }) {
+function ReadmeSection({ owner, name, onSettled }: {
+  owner: string;
+  name: string;
+  onSettled: ReadmeSettled;
+}) {
   const [missing, setMissing] = useState(false);
   const onMissing = useCallback(() => setMissing(true), []);
+  useEffect(() => {
+    if (missing) onSettled(null);
+  }, [missing, onSettled]);
   if (missing) return null;
   return (
     <PageSection id="readme" heading="readme">
       <ErrorBoundary compact>
         <Suspense fallback={<ReadmeFallback />}>
-          <GitHubReadme owner={owner} repoName={name} onMissing={onMissing} />
+          <GitHubReadme owner={owner} repoName={name} onMissing={onMissing} onSettled={onSettled} />
         </Suspense>
       </ErrorBoundary>
     </PageSection>
@@ -99,10 +109,11 @@ function ProjectDetailSkeleton({ slug }: { slug?: string }) {
  * to go, then its repo's figures, what it's built with, its live demo and its
  * README, each where it has one.
  */
-function StandardProject({ project }: { project: Project }) {
-  const repo = githubRepo(project);
-  // Its stats and README show only where the API serves them (#189 M21).
-  const githubOn = useGithubOn(repo?.owner);
+function StandardProject({ project, repo, onReadmeSettled }: {
+  project: Project;
+  repo: ReturnType<typeof githubRepo>;
+  onReadmeSettled: ReadmeSettled;
+}) {
   const liveDemo = hasLiveDemo(project);
   // "#" is the loader's stand-in for no url, demo or repo.
   const visit = project.url !== "#";
@@ -118,6 +129,9 @@ function StandardProject({ project }: { project: Project }) {
         </p>
         <h1 className="page-headline">{project.title}</h1>
         <p className="page-sub">{project.description}</p>
+        {project.detail_notes?.map((note, index) => (
+          <p className="project-detail-note" key={index}>{note}</p>
+        ))}
         {(visit || liveDemo || repoLink) && (
           <div className="page-ctas">
             {visit && (
@@ -139,7 +153,7 @@ function StandardProject({ project }: { project: Project }) {
         )}
       </header>
 
-      {repo && githubOn && (
+      {repo && (
         <PageSection id="repository" heading="repository">
           <ErrorBoundary compact>
             <RepoStats owner={repo.owner} repoName={repo.name} />
@@ -165,8 +179,8 @@ function StandardProject({ project }: { project: Project }) {
         </PageSection>
       )}
 
-      {repo && githubOn && (
-        <ReadmeSection key={`${repo.owner}/${repo.name}`} owner={repo.owner} name={repo.name} />
+      {repo && (
+        <ReadmeSection key={`${repo.owner}/${repo.name}`} owner={repo.owner} name={repo.name} onSettled={onReadmeSettled} />
       )}
     </>
   );
@@ -186,9 +200,14 @@ export function ProjectDetailPage() {
   const reloadProjects = useContentStore((s) => s.reloadProjects);
 
   const project = projects.find((p) => p.id === slug);
-  // A link to a section (/projects/claudfather#quickstart) lands on it once
-  // the project is in.
-  useScrollToHash(project !== undefined);
+  const OwnPage = project && hasOwnPage(project.id) ? PROJECT_PAGES[project.id] : undefined;
+  const repo = project && !OwnPage ? githubRepo(project) : null;
+  const githubOn = useGithubOn(repo?.owner);
+  const servedRepo = githubOn ? repo : null;
+  const onReadmeSettled = useReadmeFragment(project ? Boolean(servedRepo) : undefined);
+  // Ordinary section links land once the project is in. The README handles
+  // its own fragments once its disclosure can open.
+  useScrollToHash(project !== undefined, servedRepo ? ownsReadmeFragment : undefined);
 
   if (!project) {
     // A deep link renders before the content has loaded, and a failed load is
@@ -220,8 +239,6 @@ export function ProjectDetailPage() {
     );
   }
 
-  const OwnPage = hasOwnPage(project.id) ? PROJECT_PAGES[project.id] : undefined;
-
   return (
     <>
       <SEO {...projectMeta(project)} />
@@ -229,7 +246,11 @@ export function ProjectDetailPage() {
           this one's state, fetched figures included (#196 M68). */}
       <div className="page project-page" key={project.id}>
         <Breadcrumbs items={projectBreadcrumbs(project)} />
-        {OwnPage ? <OwnPage project={project} /> : <StandardProject project={project} />}
+        {OwnPage ? (
+          <OwnPage project={project} />
+        ) : (
+          <StandardProject project={project} repo={servedRepo} onReadmeSettled={onReadmeSettled} />
+        )}
 
         <div className="page-links project-footer">
           {/* Opened directly (a deep link, a new tab), there's no page of

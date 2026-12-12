@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
-import { PROJECT_FILES, SECTIONS, SUMMON, bio, expectBelowHeader, named, site } from "./site";
+import { PROJECT_CATALOGUE_PATH } from "../src/utils/projectLoader";
+import { REGULAR_PROJECT_COUNT, SECTIONS, SUMMON, bio, expectBelowHeader, firstProjectLink, firstProjectPath, named, site } from "./site";
 
 /**
  * Home page E2E tests: the owner's page, one column (the redesign).
@@ -85,8 +86,12 @@ test.describe("Home page", () => {
 
   test("its project rows open their pages on the site (#196 M43)", async ({ page }) => {
     test.skip(!SECTIONS.some(({ id }) => id === "projects"), "the site shows no projects section");
-    const card = page.locator("#projects a.project-row-link").first();
+    const card = REGULAR_PROJECT_COUNT
+      ? page.locator("#projects a.project-row-link").first()
+      : firstProjectLink(page, "#projects");
     const href = await card.getAttribute("href");
+    await expect(page.locator(`#projects a[href="${href}"]`)).toHaveCount(1);
+    if (!REGULAR_PROJECT_COUNT) expect(href).toBe(firstProjectPath());
     expect(href).toMatch(/^\/projects\/[a-z0-9-]+$/);
     await card.click();
     await expect(page).toHaveURL(new RegExp(`${href}$`));
@@ -130,9 +135,8 @@ test.describe("A shared link to a section", () => {
     const others = [
       "bio.yaml",
       "timeline.yaml",
-      "projects/index.yaml",
-      ...PROJECT_FILES.map((file) => `projects/${file}`),
     ].map((file) => page.waitForResponse(`**/content/${file}`));
+    others.push(page.waitForResponse(`**${PROJECT_CATALOGUE_PATH}`));
     const stripIn = page.waitForResponse("**/content/showcase.yaml");
     await page.goto("/#contact");
     await Promise.all(others);
@@ -174,9 +178,8 @@ test.describe("Its contact link, tapped as the page opens", () => {
       "bio.yaml",
       "timeline.yaml",
       "showcase.yaml",
-      "projects/index.yaml",
-      ...PROJECT_FILES.map((file) => `projects/${file}`),
     ].map((file) => page.waitForResponse(`**/content/${file}`));
+    files.push(page.waitForResponse(`**${PROJECT_CATALOGUE_PATH}`));
     await page.goto("/");
     await Promise.all(files);
     await expect(page.locator(".image-showcase")).toBeAttached();

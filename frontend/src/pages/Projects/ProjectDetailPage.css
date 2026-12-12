@@ -11,6 +11,16 @@
   padding-top: 0;
 }
 
+.project-standard-hero > .project-detail-note {
+  max-width: 64ch;
+  margin-top: 0.75rem;
+  color: var(--text-color-secondary);
+}
+
+.project-standard-hero > .page-sub + .project-detail-note {
+  margin-top: 1.25rem;
+}
+
 .project-tech > li {
   font-size: 0.875rem;
 }

@@ -102,6 +102,7 @@ export const projectShape = object({
   id: slug,
   title: text,
   description: text,
+  detail_notes: optional(list(text, { min: 1 })),
   url: optional(httpsUrl),
   github: optional(httpsUrl),
   demo: optional(httpsUrl),

@@ -1,7 +1,11 @@
 import { test, expect, NO_REPO_ANSWER, readmeAnswer, REPO_ANSWER, seedTheme } from "./fixtures";
 import { hasOwnPage } from "../src/content/ownPages";
 import { githubRepo, isServedOwner } from "../src/utils/projectLinks";
-import { FEATURED, servedProjects, site } from "./site";
+import { PROJECT_CATALOGUE_PATH } from "../src/utils/projectLoader";
+import {
+  FEATURED, HAS_STANDARD_PROJECT, REGULAR_PROJECT_COUNT,
+  catalogueResponse, firstProjectLink, firstProjectPath, servedProjects, site,
+} from "./site";
 
 /**
  * Projects Page E2E Tests
@@ -29,9 +33,11 @@ test.describe("Projects page", () => {
     await expect(featured).toBeVisible();
     await expect(featured.locator(`a[href="/projects/${FEATURED}"]`)).toBeVisible();
     // Above every other project.
-    const featuredBox = await featured.boundingBox();
-    const firstRow = await page.locator("a.project-row-link").first().boundingBox();
-    expect(featuredBox!.y).toBeLessThan(firstRow!.y);
+    if (REGULAR_PROJECT_COUNT > 0) {
+      const featuredBox = await featured.boundingBox();
+      const firstRow = await page.locator("a.project-row-link").first().boundingBox();
+      expect(featuredBox!.y).toBeLessThan(firstRow!.y);
+    }
   });
 
   test("the featured card stands out in the site's accent, in both themes", async ({
@@ -56,14 +62,17 @@ test.describe("Projects page", () => {
         await style(label, "color"),
       );
       expect(await style(featured, "border-top-width"), theme).toBe("2px");
-      expect(await style(card, "border-top-width"), theme).toBe("1px");
-      expect(await style(card, "border-top-color"), theme).not.toBe(await style(label, "color"));
+      if (REGULAR_PROJECT_COUNT > 0) {
+        expect(await style(card, "border-top-width"), theme).toBe("1px");
+        expect(await style(card, "border-top-color"), theme).not.toBe(await style(label, "color"));
+      }
     }
   });
 
   test("a row opens its project wherever it's clicked, its description included", async ({
     page,
   }) => {
+    test.skip(REGULAR_PROJECT_COUNT === 0, "the active index contains no ordinary row");
     // The name's link stretches over its row (Projects.css), so the click
     // goes to wherever the description is, and the browser decides what takes
     // it: locator.click() would refuse, seeing the link on top, which is the
@@ -84,13 +93,16 @@ test.describe("Projects page", () => {
     request,
   }) => {
     const projects = await servedProjects(request);
-    await expect(page.locator("a.project-row-link").first()).toBeVisible();
-    const cards = await page.locator("a.project-row-link").evaluateAll((links) =>
-      links.map((link) => link.getAttribute("href")),
-    );
-    expect(cards).toEqual(
-      projects.filter((project) => !project.featured).map((project) => `/projects/${project.id}`),
-    );
+    const first = firstProjectLink(page, ".projects-page");
+    await expect(first).toBeVisible();
+    await expect(first).toHaveCount(1);
+    await expect(page.locator(".projects-page article.project-featured")).toHaveCount(FEATURED ? 1 : 0);
+
+    const rows = page.locator(".projects-page a.project-row-link");
+    const expected = projects.filter((project) => !project.featured).map((project) => `/projects/${project.id}`);
+    await expect(rows).toHaveCount(expected.length);
+    const cards = await rows.evaluateAll((links) => links.map((link) => link.getAttribute("href")));
+    expect(cards).toEqual(expected);
   });
 });
 
@@ -99,10 +111,11 @@ test.describe("Project Detail Page", () => {
     await page.goto("/projects");
     await page.waitForLoadState("networkidle");
 
-    const projectCards = page.locator("a.project-row-link");
-    await expect(projectCards.first()).toBeVisible();
-    await projectCards.first().click();
-    await expect(page).toHaveURL(/\/projects\/.+/);
+    const card = firstProjectLink(page, ".projects-page");
+    await expect(card).toBeVisible();
+    await expect(card).toHaveCount(1);
+    await card.click();
+    await expect(page).toHaveURL(firstProjectPath());
 
     // Some way back on the page itself (breadcrumbs, a back link), not the
     // header's own link.
@@ -128,9 +141,7 @@ test.describe("Project Detail Page", () => {
     expect(project, "index.yaml lists a project").toBeDefined();
 
     // Content arrives late, as on a slow network: "Project Not Found" must
-    // never show while it loads (#196 M41). Holding the project index holds
-    // all of it, since the store sets every field from one Promise.all; a
-    // wider glob also caught the dev server's own /src/content/ modules.
+    // never show while it loads (#196 M41). Hold the shared catalogue.
     await page.addInitScript(() => {
       const w = window as unknown as { __sawNotFound: boolean };
       w.__sawNotFound = false;
@@ -142,13 +153,13 @@ test.describe("Project Detail Page", () => {
     });
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
-    await page.route("**/content/projects/index.yaml", async (route) => {
+    await page.route(`**${PROJECT_CATALOGUE_PATH}`, async (route) => {
       await held;
       await route.continue();
     });
 
     await page.goto(`/projects/${project.id}`);
-    // The loading skeleton shows while the index is held, which also proves
+    // The loading skeleton shows while the catalogue is held, which also proves
     // the hold landed.
     await expect(
       page.getByRole("status", { name: "Loading project" }),
@@ -243,6 +254,7 @@ const openCodeReadme = async (
   await page.goto(`/projects/${linked.id}`);
   await expect(page.locator("html")).toHaveClass(theme === "dark" ? /dark/ : /^$/);
 
+  await page.locator("details.readme-disclosure > summary").click();
   const fences = page.locator(".readme-code-block > code");
   await expect(fences).toHaveCount(6);
   return fences;
@@ -403,6 +415,7 @@ test.describe("A project page on a phone (final UI review)", () => {
     // The README stays on the screen, and hides none of itself past its own
     // edge: the table scrolls in a box of its own, and the URL wraps. (The
     // layout clips sideways overflow, so the page's scroll width can't tell.)
+    await page.locator("details.readme-disclosure > summary").click();
     const table = page.getByRole("table");
     await expect(table).toBeVisible();
     const card = (await page.getByRole("article").boundingBox())!;
@@ -460,7 +473,7 @@ test.describe("/projects while the projects load (final UI review)", () => {
   test("the rows stay where the skeleton stood", async ({ page }) => {
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
-    await page.route("**/content/projects/index.yaml", async (route) => {
+    await page.route(`**${PROJECT_CATALOGUE_PATH}`, async (route) => {
       await held;
       await route.continue();
     });
@@ -473,7 +486,7 @@ test.describe("/projects while the projects load (final UI review)", () => {
     const featuredStandIn = await box(skeleton.locator(".project-featured"));
     const rowStandIn = await box(skeleton.locator(".project-rows > *").first());
     release();
-    await expect(page.locator(".projects-page a.project-row-link").first()).toBeVisible();
+    await expect(firstProjectLink(page, ".projects-page")).toBeVisible();
 
     // The featured card lands where its stand-in stood, at its width; the
     // page's width doesn't follow its content.
@@ -486,9 +499,11 @@ test.describe("/projects while the projects load (final UI review)", () => {
     // And the rows in their stand-ins' column, at their width. (Not their
     // top: the featured card's description wraps to as many lines as the fonts
     // make it, which the skeleton can't know.)
-    const row = await box(page.locator(".projects-page .project-rows > .project-row").first());
-    expect(row.x).toBeCloseTo(rowStandIn.x, 0);
-    expect(row.width).toBeCloseTo(rowStandIn.width, 0);
+    if (REGULAR_PROJECT_COUNT > 0) {
+      const row = await box(page.locator(".projects-page .project-rows > .project-row").first());
+      expect(row.x).toBeCloseTo(rowStandIn.x, 0);
+      expect(row.width).toBeCloseTo(rowStandIn.width, 0);
+    }
   });
 });
 
@@ -501,7 +516,7 @@ test.describe("A project page while the projects load", () => {
     const [project] = await servedProjects(request);
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
-    await page.route("**/content/projects/index.yaml", async (route) => {
+    await page.route(`**${PROJECT_CATALOGUE_PATH}`, async (route) => {
       await held;
       await route.continue();
     });
@@ -526,21 +541,82 @@ test.describe("A project page while the projects load", () => {
     page,
     request,
   }) => {
-    const project = (await servedProjects(request)).find(({ id }) => !hasOwnPage(id));
-    expect(project, "index.yaml lists a project on the standard page").toBeDefined();
-    await page.goto(`/projects/${project!.id}`);
+    let id = SINGLE_PROJECT.id;
+    if (HAS_STANDARD_PROJECT) {
+      const project = (await servedProjects(request)).find(({ id }) => !hasOwnPage(id));
+      expect(project, "index.yaml lists a project on the standard page").toBeDefined();
+      id = project!.id;
+    } else {
+      await page.route(`**${PROJECT_CATALOGUE_PATH}`, (route) => route.fulfill(SINGLE_CATALOGUE));
+    }
+    await page.goto(`/projects/${id}`);
     await expect(page.locator(".page-hero h1")).toBeVisible();
     await expect(page.locator(".page-hero")).toHaveCSS("padding-top", "0px");
   });
 });
 
-test.describe("Projects that won't load (#190 M23)", () => {
-  test("the page says which file, and offers a retry", async ({ page }) => {
-    await page.route("**/content/projects/index.yaml", (route) => route.fulfill({ status: 500 }));
-    await page.goto("/projects");
+const SINGLE_PROJECT = {
+  id: "featured-fixture",
+  title: "A featured fixture",
+  description: "The only listed project.",
+  category: "tool",
+};
+const SINGLE_CATALOGUE = catalogueResponse({
+  "index.yaml": { projects: ["fixture.yaml"], featured: "fixture.yaml" },
+  "fixture.yaml": SINGLE_PROJECT,
+});
 
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(page.getByRole("alert")).toContainText("content/projects/index.yaml");
-    await expect(page.getByRole("button", { name: /retry/i })).toBeVisible();
-  });
+test("a featured-only catalogue opens its sole detail and returns to the list", async ({ page }) => {
+  await page.route(`**${PROJECT_CATALOGUE_PATH}`, (route) => route.fulfill(SINGLE_CATALOGUE));
+  await page.goto("/projects");
+
+  const path = `/projects/${SINGLE_PROJECT.id}`;
+  const featured = page.locator(".projects-page .project-featured");
+  const link = featured.locator(`a[href="${path}"]`);
+  const rows = page.locator(".projects-page a.project-row-link");
+  await expect(link).toBeVisible();
+  await expect(link).toHaveCount(1);
+  await expect(featured).toHaveCount(1);
+  await expect(rows).toHaveCount(0);
+  await link.click();
+  await expect(page).toHaveURL(path);
+  await expect(page.getByRole("heading", { level: 1, name: SINGLE_PROJECT.title })).toBeVisible();
+
+  await page.getByRole("navigation", { name: "Breadcrumb" }).locator('a[href="/projects"]').click();
+  await expect(page).toHaveURL("/projects");
+  await expect(link).toBeVisible();
+  await expect(featured).toHaveCount(1);
+  await expect(rows).toHaveCount(0);
+});
+
+test.describe("Projects that won't load (#190 M23)", () => {
+  for (const [pageType, path] of [
+    ["index", "/projects"],
+    ["detail", undefined],
+    ["home", "/"],
+  ] as const) {
+    test(`the ${pageType} offers a working retry after a catalogue failure`, async ({ page }) => {
+      test.skip(
+        pageType === "home" && !site.sections.some(({ id }) => id === "projects"),
+        "the site shows no projects section",
+      );
+      const scope = page.locator(pageType === "home" ? "#projects" : "main");
+      await page.route(`**${PROJECT_CATALOGUE_PATH}`, (route) => route.fulfill({ status: 503 }));
+      await page.goto(path ?? firstProjectPath());
+
+      const error = scope.getByRole("alert");
+      await expect(error).toContainText(PROJECT_CATALOGUE_PATH.slice(1));
+      const retry = scope.getByRole("button", { name: /retry/i });
+      await expect(retry).toBeVisible();
+      await page.unroute(`**${PROJECT_CATALOGUE_PATH}`);
+      await retry.click();
+      await expect(error).toHaveCount(0);
+      if (pageType === "detail") {
+        await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: /projects/i })).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      } else {
+        await expect(firstProjectLink(page, pageType === "home" ? "#projects" : ".projects-page")).toBeVisible();
+      }
+    });
+  }
 });

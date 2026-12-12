@@ -2,6 +2,18 @@
 
 Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The site deploys continuously from `main`, so entries are grouped by date (US Eastern) rather than by version.
 
+## 2026-12-12
+
+### Changed
+
+- Project pages and the catalogue load their project data with one request. Projects retain their authored order, and the build reports both filenames if two projects claim the same URL.
+- Standard project pages put the full README behind an expandable summary. Really Personal Finance’s page explains its invitation-only access.
+- The phone design audit checks that the expected browser captures exist. CI exercises dialog keyboard navigation in WebKit, supports portfolios with a single featured project, and checks a real project URL from the deployed sitemap.
+
+### Fixed
+
+- Returning from a project to the home page’s projects section restores the card the visitor opened. The section shows “all projects” only when more projects remain in the index.
+
 ## 2026-12-07
 
 ### Changed
