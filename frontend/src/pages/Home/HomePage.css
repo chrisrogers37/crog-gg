@@ -61,3 +61,40 @@
     height: 140px;
   }
 }
+
+/* A phone: the photo is a 64px circle beside the name, and the headline, the
+   line under it and the links run under both, the column's full width. The
+   About text is a size smaller. */
+@media (max-width: 480px) {
+  .home-hero {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 1rem;
+  }
+
+  /* The text's lines join the hero's grid, so the name can sit beside the
+     photo. */
+  .home-hero-text {
+    display: contents;
+  }
+
+  .home-hero-text > :not(:first-child) {
+    grid-column: 1 / -1;
+  }
+
+  /* The photo and the name share a row and the space under it, so they centre
+     on each other. */
+  .home-photo,
+  .home-hero-text > :first-child {
+    margin: 0 0 1rem;
+  }
+
+  .home-photo {
+    width: 64px;
+    height: 64px;
+  }
+
+  .about-text p {
+    font-size: 0.95rem;
+    line-height: 1.6;
+  }
+}
