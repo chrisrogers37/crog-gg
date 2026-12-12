@@ -64,3 +64,25 @@ describe("ProjectList, as the home page's section", () => {
     );
   });
 });
+
+describe("ProjectList's catalogue link", () => {
+  it.each([
+    { limit: 3, ordinary: 3, featured: true },
+    { limit: 3, ordinary: 2, featured: true },
+    { limit: 3, ordinary: 0, featured: true },
+    { limit: 3, ordinary: 3, featured: false },
+    { limit: undefined, ordinary: 4, featured: false },
+    { limit: 3, ordinary: 4, featured: false },
+  ])("shows only the expected destinations for %j", ({ limit, ordinary, featured }) => {
+    const rows = Array.from({ length: ordinary }, (_, i) => makeProject({ id: `row-${i}` }));
+    const projects = featured ? [...rows, makeProject({ id: "star", featured })] : rows;
+    useContentStore.setState({ projects, loads: loads("ready") });
+    renderWithProviders(<ProjectList limit={limit} />);
+    const destinations = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
+    expect(destinations).toEqual([
+      ...(featured ? ["/projects/star"] : []),
+      ...rows.slice(0, limit ?? ordinary).map(({ id }) => `/projects/${id}`),
+      ...(limit !== undefined && ordinary > limit ? ["/projects"] : []),
+    ]);
+  });
+});

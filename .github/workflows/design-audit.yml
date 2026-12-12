@@ -76,16 +76,15 @@ jobs:
       # The browsers land in the shared cache, where main's own @playwright/test finds them below: the step above installs
       # the Playwright version main's lockfile resolves.
       - name: Install Chromium and WebKit with their system packages
-        id: deps
-        continue-on-error: true
+        id: browsers
         timeout-minutes: 8
         working-directory: pr/.github/design-audit
         run: npx playwright install --with-deps chromium webkit
 
-      - name: Install Chromium and WebKit alone
-        if: steps.deps.outcome != 'success'
-        working-directory: pr/.github/design-audit
-        run: npx playwright install chromium webkit
+      - name: Report a browser prerequisite failure
+        if: ${{ !cancelled() && steps.browsers.outcome == 'failure' }}
+        run: |
+          echo 'Browser binaries or system packages could not be installed. No browser audit ran.' | tee -a "$GITHUB_STEP_SUMMARY" out/browser-install-failure.txt
 
       - name: Serve both builds the same way
         id: serve
@@ -125,23 +124,23 @@ jobs:
         run: |
           if [ -f main/frontend/e2e/phone.spec.ts ]; then (cd main/frontend && npx playwright test e2e/phone.spec.ts --list --reporter=json > ../../out/bite-main-list.json) || true; fi
 
-      - name: Copy the phone spec, its own pages' button list and the config into main's checkout
+      - name: Copy the phone spec, its fixtures, button list and config into main's checkout
         id: bite_copy
         if: ${{ !cancelled() && steps.build_main.outcome == 'success' && hashFiles('pr/frontend/e2e/phone.spec.ts') != '' }}
         run: |
-          cp pr/frontend/e2e/phone.spec.ts main/frontend/e2e/phone.spec.ts
+          cp pr/frontend/e2e/phone.spec.ts pr/frontend/e2e/fixtures.ts main/frontend/e2e/
           cp pr/frontend/e2e/own-page-buttons.json main/frontend/e2e/own-page-buttons.json
           cp pr/frontend/playwright.config.ts main/frontend/playwright.config.ts
 
       # The config starts main's dev server and a preview of its build itself. The expected failures must not end the step.
       - name: Run the phone spec against main
-        if: ${{ !cancelled() && steps.bite_copy.outcome == 'success' && hashFiles('pr/frontend/e2e/phone.spec.ts') != '' }}
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' && steps.bite_copy.outcome == 'success' && hashFiles('pr/frontend/e2e/phone.spec.ts') != '' }}
         timeout-minutes: 20
         working-directory: main/frontend
         run: npx playwright test e2e/phone.spec.ts --project=chromium --project=webkit --reporter=json > ../../out/bite.json || true
 
       - name: Check that the tests that must fail on main did
-        if: ${{ !cancelled() && steps.bite_copy.outcome == 'success' && hashFiles('pr/frontend/e2e/phone.spec.ts') != '' }}
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' && steps.bite_copy.outcome == 'success' && hashFiles('pr/frontend/e2e/phone.spec.ts') != '' }}
         working-directory: pr/.github/design-audit
         run: node bite.mjs
 

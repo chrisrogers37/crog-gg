@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
-import { site } from "./site";
+import { firstProjectLink, firstProjectPath, site } from "./site";
 
 /**
  * Page head E2E tests (#174)
@@ -73,7 +73,7 @@ test.describe("Page head", () => {
       .locator('a[href="/projects"]')
       .click();
     await expect(page).toHaveURL(/\/projects$/);
-    await expect(page.locator(".projects-page a.project-row-link").first()).toBeVisible();
+    await expect(firstProjectLink(page, ".projects-page")).toBeVisible();
 
     await expect
       .poll(async () => (await headTags(page)).canonical)
@@ -85,10 +85,11 @@ test.describe("Page head", () => {
 
   test("a project page's canonical names that project", async ({ page }) => {
     await page.goto("/projects");
-    const firstCard = page.locator("a.project-row-link").first();
+    const firstCard = firstProjectLink(page, ".projects-page");
     await expect(firstCard).toBeVisible();
+    await expect(firstCard).toHaveCount(1);
     await firstCard.click();
-    await expect(page).toHaveURL(/\/projects\/.+/);
+    await expect(page).toHaveURL(firstProjectPath());
     const path = new URL(page.url()).pathname;
 
     await expect

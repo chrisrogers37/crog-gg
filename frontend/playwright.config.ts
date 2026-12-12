@@ -51,12 +51,11 @@ export default defineConfig({
       testIgnore: [/prerender\.spec\.ts/, /analytics\.spec\.ts/],
     },
     // Safari's engine on a phone (#272), for the pages most visitors see and
-    // the phone checks (phone.spec.ts), whose env() probe measures this
-    // profile.
+    // the phone, project navigation and native dialog keyboard checks.
     {
       name: "webkit",
       use: { ...devices["iPhone 13"] },
-      testMatch: /(home|projects|phone)\.spec\.ts/,
+      testMatch: /(home|projects|phone|project-navigation|dialog-keyboard)\.spec\.ts/,
     },
     // The crawler's view of a production build: raw HTML, no browser.
     {

@@ -3,9 +3,10 @@ import path from "node:path";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import yaml from "js-yaml";
 import { projectIndexShape, projectShape } from "../src/config/contentSchema";
+import { hasOwnPage } from "../src/content/ownPages";
 import type { BioData } from "../src/types/Bio";
 import { parseYaml } from "../src/utils/contentFile";
-import { readProjects } from "../src/utils/projectLoader";
+import { PROJECT_CATALOGUE_PATH, readProjects } from "../src/utils/projectLoader";
 import { readSiteConfig, siteDir } from "../scripts/site-config";
 
 /**
@@ -30,8 +31,12 @@ const projectIndex = parseYaml(projectIndexShape, projectsFile("index.yaml"), "i
 const project = (file: string) => parseYaml(projectShape, projectsFile(file), file);
 const projects = projectIndex.projects.map(project);
 
-/** The project files index.yaml lists, which the app fetches after it. */
-export const PROJECT_FILES = projectIndex.projects;
+/** The authored files that must appear verbatim in the generated catalogue. */
+export const authoredCatalogue = () => Object.fromEntries(
+  ["index.yaml", ...projectIndex.projects].map((file) => [file, projectsFile(file)]),
+);
+
+export { catalogueResponse } from "./fixtures";
 
 /** Whether the site lists Claudfather, whose page is its own (content/ownPages.ts). */
 export const CLAUDFATHER = projects.some(({ id }) => id === "claudfather");
@@ -43,9 +48,29 @@ export const cardOf = (path: string) =>
 /** The featured project's id, if index.yaml features one. */
 export const FEATURED = projectIndex.featured && project(projectIndex.featured).id;
 
-/** The projects as the running site serves them, through the app's own loader. */
-export const servedProjects = (request: APIRequestContext) =>
-  readProjects(async (file) => (await request.get(`/content/projects/${file}`)).text());
+/** The card order and available detail templates of the active site. */
+export const REGULAR_PROJECT_COUNT = projects.length - (FEATURED ? 1 : 0);
+export const HAS_STANDARD_PROJECT = projects.some(({ id }) => !hasOwnPage(id));
+export function firstProjectPath() {
+  const id = FEATURED || projects[0]?.id;
+  if (!id) throw new Error("This journey needs a listed project");
+  return `/projects/${id}`;
+}
+
+export function firstProjectLink(page: Page, scope: string) {
+  const path = firstProjectPath();
+  return page.locator(scope).locator(
+    `article.project-featured a[href="${path}"], a.project-row-link[href="${path}"]`,
+  );
+}
+
+/** The projects as the running site serves them, through the shared reader. */
+export const servedProjects = async (request: APIRequestContext) => {
+  const response = await request.get(PROJECT_CATALOGUE_PATH);
+  expect(response.ok(), PROJECT_CATALOGUE_PATH).toBe(true);
+  const files: Record<string, string> = await response.json();
+  return readProjects(async (file) => files[file]);
+};
 
 /** That `selector`'s top edge is below the sticky header, not under it. */
 export async function expectBelowHeader(page: Page, selector: string) {

@@ -89,6 +89,7 @@ Run `cd frontend && npm run build` and `npm run test:run`. Both must pass.
 | id | Yes | Lowercase kebab-case |
 | title | Yes | Display name |
 | description | Yes | Casual, lowercase (names keep their capitals), a sentence or two |
+| detail_notes | No | One or more public plain-text paragraphs below the description on a standard detail page |
 | url | No | Primary link, https (fallback: url > demo > github) |
 | brand | No | Shared presentation key; preferred for an authored project identity |
 | icon | No | Legacy emoji fallback; a title initial appears if neither is set |

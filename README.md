@@ -22,7 +22,7 @@ For how it's built, and what each content file does, see the [documentation inde
 
 ### Projects (`/projects`)
 
-- The featured project first and larger, set off in the site's accent, then a compact card for each other, and a page per project with live GitHub stats and the repo's README, fetched through a same-origin proxy that serves public repos only.
+- The featured project first and larger, set off in the site's accent, then a compact card for each other, and a page per project with live GitHub stats and the repo's full README in an expandable section with a separate GitHub source link, fetched through a same-origin proxy that serves public repos only.
 - **Claudfather's page** (`/projects/claudfather`) has typed copy in `frontend/src/content/claudfather.ts`. Its single website destination record owns the preview/live link and qualification; current product details stay with the product site and repositories. Old `/projects/claudlobby` links redirect, preserving query strings and useful fragments.
 
 ### Under the hood
@@ -164,7 +164,7 @@ GitHub Actions runs CI (`.github/workflows/ci.yml`) on every push to `main` and 
 
 1. **Frontend Lint**: ESLint and the type check (`npm run typecheck`).
 2. **Frontend Unit Tests**: Vitest, with a coverage report. It fails if coverage drops below the floor in `frontend/vitest.config.ts`.
-3. **Frontend E2E Tests**: Playwright, in Chromium and, for the home, project and phone specs, in WebKit on an iPhone-sized screen.
+3. **Frontend E2E Tests** run Playwright in Chromium, with additional WebKit coverage on an iPhone-sized screen for home, projects, project navigation, and the phone spec. WebKit also exercises mobile menu focus containment and demo expansion, including Escape, focus restoration and preservation of typed input.
 4. **Frontend Build**: the production build, including the prerendered heads.
 5. **API Lint**: flake8, black and isort on `api/`.
 6. **API Tests**: pytest.
@@ -172,9 +172,11 @@ GitHub Actions runs CI (`.github/workflows/ci.yml`) on every push to `main` and 
 
 **Post-deploy smoke** (`.github/workflows/smoke.yml`) first runs **Smoke eligibility**. It selects a protected deployment only when `VERCEL_AUTOMATION_BYPASS_SECRET` is configured and the deployed commit is a current branch head in this repository. Production can instead use the public `SITE_URL` Actions variable, without a bypass header. Only then does the separate **Smoke** job check the site. An ineligible preview gets a skipped Smoke check and a summary explaining that no deployment checks ran; a successful eligibility job is not evidence that a deployment passed. Production in this repository fails eligibility if neither path is available. The protected path rechecks the branch head before sending its header, so a branch that moves while the job queues fails closed.
 
+Smoke checks the deployed projects index and bio assets, verifies the generated catalogue JSON contains authored index text and at least one project record, and opens a project detail from the deployment's generated sitemap. It sends only the detail path to the verified deployment host, even when sitemap URLs name the canonical production host. The build and prerender tests validate source project records and their generated pages. Smoke does not fetch individual deployed project YAML files.
+
 Preview verification still needs the Vercel automation bypass configured as an Actions secret (#195). This workflow does not create that credential; changing deployment access is a separate setup step.
 
-**Design audit** (`.github/workflows/design-audit.yml`) runs by hand on a chosen branch, from the Actions tab ("Use workflow from"). It builds that branch's frontend and main's, serves both with the API's answers fixed, and checks every page at 360, 390 and 430 px in both themes for sideways overflow, text under 12 px and axe's color-contrast, target-size, link-name and button-name rules. Its Lighthouse gate runs both builds six times: the branch's median performance must be no more than 2 points below main's, and its median CLS no higher. It compares `/` and a project page at 1440 px in both themes with main's, pixel for pixel; set the `desktop_unchanged` input for a branch that must not change the desktop, and any differing pixel fails the run, while without it the comparison is reported, not a gate. It also runs the branch's phone spec against main: the tests the branch adds must catch its change, so at least one of them fails there, and any that pass are listed. The report and the shots are the run's `design-audit` artifact.
+**Design audit** (`.github/workflows/design-audit.yml`) runs by hand on a chosen branch, from the Actions tab ("Use workflow from"). It builds that branch's frontend and main's, serves both with the API's answers fixed, and checks every page at 360, 390 and 430 px in both themes for sideways overflow, text under 12 px and axe's color-contrast, target-size, link-name and button-name rules. Its Lighthouse gate runs both builds six times: the branch's median performance must be no more than 2 points below main's, and its median CLS no higher. It compares `/` and a project page at 1440 px in both themes with main's, pixel for pixel; set the `desktop_unchanged` input for a branch that must not change the desktop, and any differing pixel fails the run, while without it the comparison is reported, not a gate. It also runs the branch's phone spec against main: the tests the branch adds must catch its change, so at least one of them fails there, and any that pass are listed. The device gate requires WebKit's version, four-sided inset readings in portrait and landscape, and all 24 required screenshots across the WebKit and Chromium profiles. A failed browser installation leaves a prerequisite diagnostic in the job summary and artifact. Once the audit starts, completed screenshots and the report are retained in the run's `design-audit` artifact.
 
 GitHub treats a skipped job as successful for branch protection, so it does not block merging. Check the Smoke job's conclusion and summary when reviewing deployment evidence.
 

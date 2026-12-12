@@ -1,6 +1,7 @@
 import type { APIRequestContext } from "@playwright/test";
 import { test, expect } from "./fixtures";
-import { cardOf, servedProjects, site } from "./site";
+import { PROJECT_CATALOGUE_PATH } from "../src/utils/projectLoader";
+import { authoredCatalogue, cardOf, servedProjects, site } from "./site";
 
 /**
  * The crawler's view (#174): each page's raw HTML with no JavaScript run,
@@ -66,6 +67,35 @@ test.describe("Prerendered heads", () => {
     expect(sitemap).not.toMatch(/\/about</);
   });
 
+  test("the generated catalogue contains the exact indexed source text", async ({ request }) => {
+    const response = await request.get(PROJECT_CATALOGUE_PATH);
+    expect(response.status()).toBe(200);
+    expect(response.headers()["content-type"]).toContain("application/json");
+    expect(await response.json()).toEqual(authoredCatalogue());
+  });
+
+  test("a cold detail visit uses one catalogue response and never needs raw project YAML", async ({
+    page, request,
+  }) => {
+    const [project] = await servedProjects(request);
+    const rawRequests: string[] = [];
+    const catalogueResponses: number[] = [];
+    await page.route("**/content/projects/*.yaml", (route) => {
+      rawRequests.push(route.request().url());
+      return route.fulfill({ status: 503 });
+    });
+    page.on("response", (response) => {
+      if (new URL(response.url()).pathname === PROJECT_CATALOGUE_PATH) {
+        catalogueResponses.push(response.status());
+      }
+    });
+    await page.goto(`/projects/${project.id}`);
+    await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    expect(rawRequests).toEqual([]);
+    expect(catalogueResponses).toEqual([200]);
+  });
+
   test("every indexed project ships a head naming that project", async ({
     request,
   }) => {
@@ -87,6 +117,10 @@ test.describe("Prerendered heads", () => {
     const sitemap = await (await request.get("/sitemap.xml")).text();
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
     expect(locs.length).toBeGreaterThan(2);
+    const projectPaths = locs.map((loc) => new URL(loc).pathname)
+      .filter((pathname) => pathname.startsWith("/projects/"));
+    const expectedPaths = (await servedProjects(request)).map(({ id }) => `/projects/${id}`);
+    expect(projectPaths.sort()).toEqual(expectedPaths.sort());
     for (const loc of locs) {
       expect(new URL(loc).origin, loc).toBe(origin);
       // Every URL it lists is a page the build wrote.
