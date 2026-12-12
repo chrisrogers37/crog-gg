@@ -9,6 +9,7 @@ Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepac
 - Project pages and the catalogue load their project data with one request. Projects retain their authored order, and the build reports both filenames if two projects claim the same URL.
 - Standard project pages put the full README behind an expandable summary. Really Personal Finance’s page explains its invitation-only access.
 - The phone design audit checks that the expected browser captures exist. CI exercises dialog keyboard navigation in WebKit, supports portfolios with a single featured project, and checks a real project URL from the deployed sitemap.
+- The raccoon.fm card on the home page and `/projects`, and its page at `/projects/raccoon`, show raccoon.fm's mark, a raccoon's face with lilac eyes on a deep violet tile, in the app's Dusk colors, where they showed a lime shuffle symbol on charcoal. On the card, "view project", the focus ring, and the border and title under a pointer or a press are lilac in the dark theme and a deep lilac in the light one, where they were lime and a deep green. The site's favicon and home-screen icons show the same face on its tile, where they showed a purple pixel alien.
 
 ### Fixed
 
