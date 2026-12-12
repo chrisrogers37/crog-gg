@@ -16,6 +16,7 @@ import {
 } from "../../../services/githubService";
 import { EXTERNAL } from "../../../content/links";
 import { readmeDocument } from "./readmeDocument";
+import { ReadmeLoading } from "./ReadmeLoading";
 import { githubUrl } from "../../../utils/projectLinks";
 import {
   isLocalDevUrl,
@@ -129,18 +130,7 @@ export function GitHubReadme({
     if (!isLoading) onSettled?.(disclosure.current);
   }, [isLoading, onSettled]);
 
-  if (isLoading) {
-    return (
-      <div className={`card github-readme loading ${className}`}>
-        <div className="readme-skeleton">
-          <div className="skeleton-line w-3-4" />
-          <div className="skeleton-line w-full" />
-          <div className="skeleton-line w-5-6" />
-          <div className="skeleton-line w-2-3" />
-        </div>
-      </div>
-    );
-  }
+  if (isLoading) return <ReadmeLoading className={className} />;
 
   if (error) {
     return (

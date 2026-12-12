@@ -10,6 +10,7 @@ import { SEO } from "../../components/SEO";
 import { projectBreadcrumbs, projectMeta } from "../../seo";
 import { ProjectDemo } from "../../components/features/ProjectDemo";
 import { RepoStats } from "../../components/features/RepoStats";
+import { ReadmeLoading } from "../../components/features/GitHubReadme/ReadmeLoading";
 import { EXTERNAL } from "../../content/links";
 import { hasOwnPage } from "../../content/ownPages";
 import { PROJECT_PAGE_LOADING, PROJECT_PAGES } from "../../content/projectPages";
@@ -30,17 +31,6 @@ const GitHubReadme = lazy(() =>
   })),
 );
 
-/** The README's card while its chunk loads. */
-function ReadmeFallback() {
-  return (
-    <div className="card readme-fallback" aria-hidden="true">
-      <div className="page-skeleton page-skeleton--short" />
-      <div className="page-skeleton" />
-      <div className="page-skeleton" />
-    </div>
-  );
-}
-
 /**
  * The README's section, left out once the reply says the repo has none. Keyed
  * by repo where it's used, so another project's page starts afresh.
@@ -59,7 +49,7 @@ function ReadmeSection({ owner, name, onSettled }: {
   return (
     <PageSection id="readme" heading="readme">
       <ErrorBoundary compact>
-        <Suspense fallback={<ReadmeFallback />}>
+        <Suspense fallback={<ReadmeLoading />}>
           <GitHubReadme owner={owner} repoName={name} onMissing={onMissing} onSettled={onSettled} />
         </Suspense>
       </ErrorBoundary>

@@ -29,10 +29,6 @@
   margin-top: 0;
 }
 
-.readme-fallback {
-  padding: 1.5rem 2rem;
-}
-
 /* Holds the page's height while it loads, so the footer doesn't jump below the
    fold when the project lands (#196 M41). */
 .project-page--loading {
@@ -45,14 +41,3 @@
   }
 }
 .project-standard-hero > .project-mark { margin-bottom: 1.5rem; }
-
-@media (max-width: 480px) {
-  /* The README's stand-in has the README's box, so the README lands where it
-     stood. */
-  .readme-fallback {
-    margin-inline: calc(-1 * var(--page-gutter, 1rem));
-    padding: 1.5rem var(--page-gutter, 1rem);
-    border-inline-width: 0;
-    border-radius: 0;
-  }
-}

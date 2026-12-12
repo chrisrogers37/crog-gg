@@ -10,40 +10,9 @@
   --readme-code-background: theme("colors.slate.900");
 }
 
-.github-readme.loading,
 .github-readme.empty {
   padding: 2rem;
   text-align: center;
-}
-
-/* Skeleton loading */
-.readme-skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.skeleton-line {
-  height: 1rem;
-  background-color: var(--border-color);
-  border-radius: 8px;
-  animation: pulse 2s infinite;
-}
-
-.skeleton-line.w-3-4 {
-  width: 75%;
-}
-
-.skeleton-line.w-full {
-  width: 100%;
-}
-
-.skeleton-line.w-5-6 {
-  width: 83.33%;
-}
-
-.skeleton-line.w-2-3 {
-  width: 66.67%;
 }
 
 /* Empty state */
@@ -303,7 +272,6 @@
     --readme-gutter: var(--page-gutter, 1rem);
   }
 
-  .github-readme.loading,
   .github-readme.empty {
     padding: 2rem var(--page-gutter, 1rem);
   }

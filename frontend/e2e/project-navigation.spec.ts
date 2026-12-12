@@ -148,6 +148,39 @@ function holdReadme(page: Page) {
   return { routeReady, requested, release };
 }
 
+test("keeps the footer fixed between the README module and API loading states", async ({ page }) => {
+  test.skip(site.features?.github === "off", "This site hides GitHub panels");
+  let releaseModule!: () => void;
+  const pendingModule = new Promise<void>((resolve) => { releaseModule = resolve; });
+  await page.route("**/GitHubReadme/index.ts*", async (route) => {
+    await pendingModule;
+    await route.continue();
+  });
+  const { routeReady, requested, release } = holdReadme(page);
+  const skeleton = page.locator("#readme .readme-skeleton");
+  const footerOffset = () => page.locator(".project-footer").evaluate((element) => (element as HTMLElement).offsetTop);
+
+  try {
+    await routeReady;
+    await Promise.all([
+      page.waitForRequest("**/GitHubReadme/index.ts*"),
+      page.goto("/projects/foxtrot"),
+    ]);
+    await expect(page.locator("#repository .repo-stats:not(.loading)")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await expect(skeleton).toBeVisible();
+    const initial = await footerOffset();
+
+    releaseModule();
+    await requested;
+    await expect(skeleton).toBeVisible();
+    expect(await footerOffset()).toBe(initial);
+  } finally {
+    releaseModule();
+    release();
+  }
+});
+
 const disclosure = (page: Page) => page.locator("#readme details");
 
 async function expectReadmeAlignment(page: Page) {
