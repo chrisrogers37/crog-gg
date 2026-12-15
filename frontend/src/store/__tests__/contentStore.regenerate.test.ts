@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import site from "virtual:site-config";
 import { useContentStore } from "../contentStore";
+import { deferred } from "../../test/deferred";
 import { makeBio } from "../../test/builders";
 
 /**
@@ -19,6 +20,7 @@ import { makeBio } from "../../test/builders";
 const BIO = makeBio({
   display_name: "Christopher Rogers",
   about_text: "original",
+  regenerate_invitation: "press the rewrite button.",
 });
 const realFetch = globalThis.fetch;
 
@@ -33,9 +35,11 @@ const ON_COOLDOWN = {
 const seed = () =>
   useContentStore.setState({
     bio: BIO,
+    originalBio: BIO,
+    hasModifiedContent: false,
     isRegenerating: false,
     loads: { bio: "ready", timeline: "ready", projects: "ready" },
-    regenerationError: null,
+    regenerationMessage: null,
     cooldownEndsAt: null,
     cooldownTotal: 0,
     dailyCapReached: false,
@@ -80,6 +84,7 @@ describe("regenerateContent", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(Object.keys(body.sections)).toEqual(["about"]);
+    expect(body.sections.about).not.toHaveProperty("regenerate_invitation");
   });
 
   it("ignores a failure named for a section it never sent", async () => {
@@ -93,7 +98,7 @@ describe("regenerateContent", () => {
 
     const state = useContentStore.getState();
     expect(state.bio?.about_text).toBe("rewritten");
-    expect(state.regenerationError).toBeNull();
+    expect(state.regenerationMessage).toBeNull();
   });
 
   it("changes nothing for a reply that only carries a section it never sent", async () => {
@@ -110,7 +115,7 @@ describe("regenerateContent", () => {
     expect(state.bio).toEqual(BIO);
     expect(state).not.toHaveProperty("notes");
     expect(state.hasModifiedContent).toBe(false);
-    expect(state.regenerationError).toBe("that one didn't come through. press it again.");
+    expect(state.regenerationMessage).toBe("that one didn't come through. press it again.");
   });
 
   it("keeps the about when its section failed, and says so", async () => {
@@ -120,7 +125,7 @@ describe("regenerateContent", () => {
 
     expect(useContentStore.getState().bio).toEqual(BIO);
     // The press reached the success path and said so, rather than throwing.
-    expect(useContentStore.getState().regenerationError).toBe("that one didn't come through. press it again.");
+    expect(useContentStore.getState().regenerationMessage).toBe("that one didn't come through. press it again.");
   });
 
   it("says so when a success reply carries no about at all", async () => {
@@ -130,7 +135,7 @@ describe("regenerateContent", () => {
     await useContentStore.getState().regenerateContent(true);
 
     expect(useContentStore.getState().bio).toEqual(BIO);
-    expect(useContentStore.getState().regenerationError).toBe("that one didn't come through. press it again.");
+    expect(useContentStore.getState().regenerationMessage).toBe("that one didn't come through. press it again.");
   });
 
   it("applies a good rewrite even if failed_sections is malformed", async () => {
@@ -143,7 +148,7 @@ describe("regenerateContent", () => {
     await useContentStore.getState().regenerateContent(true);
 
     expect(useContentStore.getState().bio?.about_text).toBe("rewritten");
-    expect(useContentStore.getState().regenerationError).toBeNull();
+    expect(useContentStore.getState().regenerationMessage).toBeNull();
   });
 
   it("applies the rewritten about, and nothing else the reply carries", async () => {
@@ -172,7 +177,7 @@ describe("regenerateContent", () => {
 
     const state = useContentStore.getState();
     expect(state.loads.bio).toBe("ready");
-    expect(state.regenerationError).toBeTruthy();
+    expect(state.regenerationMessage).toBeTruthy();
     expect(state.bio).toEqual(BIO);
   });
 
@@ -184,7 +189,7 @@ describe("regenerateContent", () => {
     await useContentStore.getState().regenerateContent(true);
 
     expect(useContentStore.getState().loads.bio).toBe("ready");
-    expect(useContentStore.getState().regenerationError).toBeTruthy();
+    expect(useContentStore.getState().regenerationMessage).toBeTruthy();
   });
 
   /**
@@ -239,7 +244,7 @@ describe("regenerateContent", () => {
       const second = useContentStore.getState().regenerateContent(true);
       await Promise.all([first, second]);
 
-      expect(useContentStore.getState().regenerationError).toBeNull();
+      expect(useContentStore.getState().regenerationMessage).toBeNull();
     });
   });
 
@@ -259,12 +264,12 @@ describe("regenerateContent", () => {
     // no request, no message, no state change, and nothing anywhere else on the
     // page that says content has not loaded. Indistinguishable from the button
     // being broken, which is what it was reported as.
-    useContentStore.setState({ bio: null, regenerationError: null });
+    useContentStore.setState({ bio: null, regenerationMessage: null });
     respondWith({ success: true, content: {} });
 
     await useContentStore.getState().regenerateContent(true);
 
-    const message = useContentStore.getState().regenerationError;
+    const message = useContentStore.getState().regenerationMessage;
     expect(message).toBeTruthy();
     expect(message).toMatch(/loading/i);
     // Transient, not fatal: a failed bio load unmounts the page for a
@@ -306,7 +311,7 @@ describe("regenerateContent", () => {
       const state = useContentStore.getState();
       expect(state.bio).toEqual(BIO);
       expect(state.loads.bio).toBe("ready");
-      expect(state.regenerationError).toBeTruthy();
+      expect(state.regenerationMessage).toBeTruthy();
     });
 
     it("applies a longer generation than the site was written for", async () => {
@@ -325,7 +330,7 @@ describe("regenerateContent", () => {
 
       const state = useContentStore.getState();
       expect(state.bio).toEqual({ ...BIO, ...long });
-      expect(state.regenerationError).toBeNull();
+      expect(state.regenerationMessage).toBeNull();
     });
 
     /**
@@ -418,7 +423,7 @@ describe("regenerateContent", () => {
 
         await useContentStore.getState().regenerateContent(true);
 
-        expect(useContentStore.getState().regenerationError).toMatch(
+        expect(useContentStore.getState().regenerationMessage).toMatch(
           /rate limit|cooldown|try again in/i,
         );
       },
@@ -452,7 +457,63 @@ describe("hasModifiedContent reflects what was applied", () => {
     const s = useContentStore.getState();
     expect(s.bio).toEqual(BIO); // nothing on the page changed...
     expect(s.hasModifiedContent).toBe(false); // ...so nothing offers to revert
-    expect(s.regenerationError).not.toBeNull(); // and the refusal is surfaced
+    expect(s.regenerationMessage).not.toBeNull(); // and the refusal is surfaced
+  });
+
+  it.each([
+    ["an echoed bio", BIO],
+    ["a location-only rewrite", { ...BIO, location: "Somewhere else" }],
+  ])("keeps the current bio and gives feedback for %s", async (_name, about) => {
+    respondWith({ success: true, content: { about } });
+
+    await useContentStore.getState().regenerateContent(false);
+
+    const current = useContentStore.getState();
+    expect(current.bio).toBe(BIO);
+    expect(current.hasModifiedContent).toBe(false);
+    expect(current.regenerationMessage).toMatch(/unchanged/);
+  });
+
+  it.each(["new location", "another location"])(
+    "keeps the earlier undo and authored invitation when the next reply names %s",
+    async (location) => {
+      respondWith({
+        success: true,
+        content: { about: { about_text: "rewritten", location: "new location", regenerate_invitation: "made up" } },
+      });
+      await useContentStore.getState().regenerateContent(false);
+      const rewritten = useContentStore.getState().bio;
+      expect(rewritten).toEqual({ ...BIO, about_text: "rewritten", location: "new location" });
+
+      respondWith({ success: true, content: { about: { ...rewritten, location } } });
+      await useContentStore.getState().regenerateContent(false);
+      expect(useContentStore.getState().bio).toBe(rewritten);
+      expect(useContentStore.getState().hasModifiedContent).toBe(true);
+
+      useContentStore.getState().resetContent();
+      expect(useContentStore.getState().bio).toBe(BIO);
+      expect(useContentStore.getState().regenerationMessage).toBeNull();
+      expect(useContentStore.getState().hasModifiedContent).toBe(false);
+    },
+  );
+
+  it("requires undo only while the accepted bio differs from the original", async () => {
+    respondWith({ success: true, content: { about: { about_text: "rewritten", location: "new location" } } });
+    await useContentStore.getState().regenerateContent(false);
+
+    respondWith({ success: true, content: { about: { about_text: BIO.about_text } } });
+    await useContentStore.getState().regenerateContent(false);
+    expect(useContentStore.getState().bio?.location).toBe("new location");
+    expect(useContentStore.getState().hasModifiedContent).toBe(true);
+    useContentStore.getState().resetContent();
+
+    respondWith({ success: true, content: { about: { about_text: "rewritten" } } });
+    await useContentStore.getState().regenerateContent(false);
+    respondWith({ success: true, content: { about: BIO } });
+    await useContentStore.getState().regenerateContent(false);
+
+    expect(useContentStore.getState().bio).toEqual(BIO);
+    expect(useContentStore.getState().hasModifiedContent).toBe(false);
   });
 
   it("becomes true when a section is actually applied", async () => {
@@ -538,7 +599,7 @@ describe("a rewritten bio is merged, not swapped in", () => {
 
     const s = useContentStore.getState();
     expect(s.bio).toEqual(FULL);
-    expect(s.regenerationError).not.toBeNull();
+    expect(s.regenerationMessage).not.toBeNull();
   });
 });
 
@@ -613,7 +674,7 @@ describe("the cooldown follows the server", () => {
 
     await useContentStore.getState().regenerateContent(true);
 
-    expect(useContentStore.getState().regenerationError).toBe(
+    expect(useContentStore.getState().regenerationMessage).toBe(
       `${site.regenerate.labels.button} isn't set up on this site.`,
     );
     // No countdown for a button that can't work.
@@ -733,7 +794,7 @@ describe("the cooldown follows the server", () => {
     await press;
 
     const s = useContentStore.getState();
-    expect(s.regenerationError).toBe("this is taking too long. try again in a minute.");
+    expect(s.regenerationMessage).toBe("this is taking too long. try again in a minute.");
     expect(s.isRegenerating).toBe(false);
     expect(fetchMock.mock.calls.some(([url]) => url.endsWith("/api/limits"))).toBe(true);
   });
@@ -763,16 +824,88 @@ describe("the cooldown follows the server", () => {
     expect(s.limitsRequested).toBe(true);
   });
 
-  it("lets a press answered meanwhile win over a late /api/limits reply", async () => {
-    let answer: (value: unknown) => void = () => {};
-    globalThis.fetch = vi.fn(
-      () => new Promise((resolve) => (answer = resolve)),
-    ) as unknown as typeof fetch;
+  const limitsResponse = (remaining: number) => ({
+    json: async () => ({ cooldown_remaining: remaining, cooldown_total: 30 }),
+  });
 
-    const sync = useContentStore.getState().syncCooldown();
-    useContentStore.setState({ cooldownEndsAt: NOW + 25_000 });
-    answer({ json: async () => ({ cooldown_remaining: 0, cooldown_total: 30 }) });
-    await sync;
+  it.each([
+    ["older", 0],
+    ["newer", 7],
+  ])("applies the recovery read after transport failure (%s reply first)", async (firstReply, remaining) => {
+    const initial = deferred<ReturnType<typeof limitsResponse>>();
+    const recovery = deferred<ReturnType<typeof limitsResponse>>();
+    const fetchMock = vi.fn()
+      .mockReturnValueOnce(initial.promise)
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockReturnValueOnce(recovery.promise);
+    globalThis.fetch = fetchMock;
+
+    const first = useContentStore.getState().syncCooldown();
+    await useContentStore.getState().regenerateContent(true);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "/api/limits", "/api/regenerate", "/api/limits",
+    ]);
+
+    if (firstReply === "older") {
+      initial.resolve(limitsResponse(5));
+      await first;
+      expect(useContentStore.getState().cooldownEndsAt).toBeNull();
+      recovery.resolve(limitsResponse(remaining));
+    } else {
+      recovery.resolve(limitsResponse(remaining));
+      initial.resolve(limitsResponse(5));
+    }
+    await first;
+    await vi.waitFor(() =>
+      expect(useContentStore.getState().cooldownEndsAt).toBe(remaining ? NOW + remaining * 1000 : null),
+    );
+  });
+
+  it.each([0, 30])("protects an authoritative POST that confirms %i seconds from earlier GETs", async (remaining) => {
+    const old = deferred<ReturnType<typeof limitsResponse>>();
+    const newer = deferred<ReturnType<typeof limitsResponse>>();
+    const fetchMock = vi.fn()
+      .mockReturnValueOnce(old.promise)
+      .mockReturnValueOnce(newer.promise)
+      .mockResolvedValueOnce({
+        json: async () => ({
+          success: true,
+          content: { about: { about_text: "rewritten" } },
+          cooldown_remaining: remaining,
+          cooldown_total: 30,
+        }),
+      });
+    globalThis.fetch = fetchMock;
+
+    const first = useContentStore.getState().syncCooldown();
+    const second = useContentStore.getState().syncCooldown();
+    await useContentStore.getState().regenerateContent(true);
+
+    newer.resolve(limitsResponse(10));
+    old.resolve(limitsResponse(5));
+    await Promise.all([first, second]);
+
+    expect(useContentStore.getState().cooldownEndsAt).toBe(remaining ? NOW + remaining * 1000 : null);
+  });
+
+  it("can refresh a POST cooldown with a GET started after it answered", async () => {
+    const old = deferred<ReturnType<typeof limitsResponse>>();
+    globalThis.fetch = vi.fn()
+      .mockReturnValueOnce(old.promise)
+      .mockResolvedValueOnce({
+        json: async () => ({
+          success: true,
+          content: { about: { about_text: "rewritten" } },
+          cooldown_total: 30,
+        }),
+      })
+      .mockResolvedValueOnce(limitsResponse(25));
+
+    const first = useContentStore.getState().syncCooldown();
+    await useContentStore.getState().regenerateContent(true);
+    await useContentStore.getState().syncCooldown();
+    old.resolve(limitsResponse(0));
+    await first;
 
     expect(useContentStore.getState().cooldownEndsAt).toBe(NOW + 25_000);
   });

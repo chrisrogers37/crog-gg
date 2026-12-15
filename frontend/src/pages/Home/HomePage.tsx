@@ -7,7 +7,7 @@ import {
   useBio,
   useContentStore,
   useLoad,
-  useRegenerationError,
+  useRegenerationMessage,
   useShowcase,
   useTimeline,
   useUIStore,
@@ -44,9 +44,9 @@ const HOME_PROJECTS = 6;
  * The About text, and SUMMON NEW LORE under it where the deployment serves it
  * (#189 M21). Its own component, so a press re-renders this section alone.
  */
-function AboutSection({ text }: { text: string }) {
+function AboutSection({ text, invitation }: { text: string; invitation?: string }) {
   const regenerateOn = useRegenerateOn();
-  const regenerationError = useRegenerationError();
+  const regenerationMessage = useRegenerationMessage();
   const { regenerate, reset, isRegenerating, hasModifiedContent } =
     useRegeneration();
   return (
@@ -54,15 +54,16 @@ function AboutSection({ text }: { text: string }) {
       <AboutText text={text} />
       {regenerateOn && (
         <>
+          {invitation && <p className="regeneration-invitation">{invitation}</p>}
           <ActionButtons
             onRegenerate={() => regenerate(true)}
             onReset={reset}
             isRegenerating={isRegenerating}
             hasModifiedContent={hasModifiedContent}
           />
-          {regenerationError && (
+          {regenerationMessage && (
             <div className="page-note regeneration-notice" role="status">
-              {regenerationError}
+              {regenerationMessage}
             </div>
           )}
         </>
@@ -102,7 +103,7 @@ function HomeContent() {
   const bio = useBio();
   const timeline = useTimeline();
   const showcase = useShowcase();
-  const loadContent = useContentStore((s) => s.loadContent);
+  const reloadBio = useContentStore((s) => s.reloadBio);
   const reloadTimeline = useContentStore((s) => s.reloadTimeline);
   const answered = useUIStore((s) => s.features !== null);
 
@@ -131,7 +132,7 @@ function HomeContent() {
         <div className="page">
           <LoadError
             message={`this page didn't load: ${bioLoad.error}.`}
-            onRetry={() => loadContent()}
+            onRetry={reloadBio}
           />
         </div>
       );
@@ -145,7 +146,9 @@ function HomeContent() {
   // One renderer per section id site.yaml can name, so an id with no
   // component fails the type check rather than rendering nothing.
   const sectionContent: Record<SectionId, () => ReactNode> = {
-    about: () => <AboutSection text={bio.about_text} />,
+    about: () => (
+      <AboutSection text={bio.about_text} invitation={bio.regenerate_invitation} />
+    ),
     journey: () =>
       typeof timelineLoad === "object" ? (
         <LoadError

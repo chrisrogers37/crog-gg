@@ -20,6 +20,7 @@ const BIO = makeBio({
   display_name: "Ada Example",
   tagline: "i build small things.\nand some bigger ones.",
   about_text: "first paragraph.\n\nsecond paragraph.",
+  regenerate_invitation: `press ${site.regenerate.labels.button} to rewrite the bio.`,
 });
 
 /** The page with its bio in, and the other files as the test says. */
@@ -39,10 +40,12 @@ afterEach(() => {
 });
 
 describe("HomePage before its content arrives", () => {
-  it("says a failed load failed, naming the file, and Retry reloads the content rather than the page", () => {
+  it("says a failed load failed, naming the file, and Retry reloads the bio", () => {
+    const reloadBio = vi.fn();
     const loadContent = vi.fn();
     useContentStore.setState({
       loads: { ...INITIAL.loads, bio: { error: "content/bio.yaml answered 404" } },
+      reloadBio,
       loadContent,
     });
     renderWithProviders(<HomePage />, { initialRoute: "/" });
@@ -51,7 +54,8 @@ describe("HomePage before its content arrives", () => {
       "this page didn't load: content/bio.yaml answered 404.",
     );
     fireEvent.click(screen.getByRole("button", { name: /retry/i }));
-    expect(loadContent).toHaveBeenCalled();
+    expect(reloadBio).toHaveBeenCalledOnce();
+    expect(loadContent).not.toHaveBeenCalled();
   });
 
   it("holds the hero's place, and titles the tab, while it loads", async () => {
@@ -194,14 +198,19 @@ describe("HomePage", () => {
     loaded();
     const about = within(document.getElementById("about")!);
     expect(about.getByRole("button", { name: site.regenerate.labels.button })).toBeInTheDocument();
+    expect(about.getByText(BIO.regenerate_invitation!)).toBeInTheDocument();
   });
 
-  it("hides SUMMON where the deployment can't serve it (#189 M21)", () => {
-    useUIStore.setState({ features: { regenerate: false, github: true } });
+  it.each([
+    ["unanswered", null],
+    ["unavailable", { regenerate: false, github: true }],
+  ] as const)("hides SUMMON and its invitation while the feature is %s", (_status, features) => {
+    useUIStore.setState({ features });
     loaded();
-    expect(
-      screen.queryByRole("button", { name: site.regenerate.labels.button }),
-    ).not.toBeInTheDocument();
+    const about = within(document.getElementById("about")!);
+    expect(about.queryByRole("button", { name: site.regenerate.labels.button })).toBeNull();
+    expect(about.queryByText(BIO.regenerate_invitation!)).toBeNull();
+    expect(about.getByText("second paragraph.")).toBeInTheDocument();
   });
 
   it("keeps a failed journey to its own section, with the rest of the page up (#190 M23)", () => {
