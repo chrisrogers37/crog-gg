@@ -29,7 +29,10 @@ function collect(suite, describes, tests) {
       tests.push({ group: describes.join(" › "), title: spec.title, project: test.projectName, titles: [...describes, spec.title], test });
     }
   }
-  for (const child of suite.suites ?? []) collect(child, [...describes, child.title], tests);
+  for (const child of suite.suites ?? []) {
+    // JSON retains anonymous describe suites that titlePath() omits.
+    collect(child, child?.title === "" ? describes : [...describes, child?.title], tests);
+  }
 }
 
 async function readTests(name) {
