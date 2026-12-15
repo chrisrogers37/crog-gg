@@ -116,10 +116,11 @@ def test_a_full_site_budget_is_503_even_when_upstream_quota_is_available(client,
     assert str(index.GH_GLOBAL_HOURLY_MAX + 7) not in r.get_data(as_text=True)
 
 
-def test_site_budget_read_counts_only_live_hits_and_leaves_the_window_intact(client, fake_upstash):
+@pytest.mark.parametrize("slots_left, status", [(1, 200), (0, 503)])
+def test_site_budget_read_counts_only_live_hits_and_leaves_the_window_intact(client, fake_upstash, slots_left, status):
     now = 10_000.0
     cutoff = int(now * 1000) - index.GH_GLOBAL_WINDOW * 1000
-    hits = {f"live-{i}": cutoff + 1 for i in range(index.GH_GLOBAL_HOURLY_MAX - 1)}
+    hits = {f"live-{i}": cutoff + 1 for i in range(index.GH_GLOBAL_HOURLY_MAX - slots_left)}
     hits.update({"expired": cutoff - 1, "boundary": cutoff})
     fake_upstash.zadd(index.GH_GLOBAL_KEY, hits)
     with ExitStack() as stack:
@@ -127,9 +128,10 @@ def test_site_budget_read_counts_only_live_hits_and_leaves_the_window_intact(cli
         stack.enter_context(patch("api.index.rate_limit.time")).time.return_value = now
         stack.enter_context(patch("api.index.requests.get", return_value=_rate_limit()))
         r = client.get("/api/health")
-    assert r.status_code == 200
-    assert r.get_json()["checks"]["github_site_budget"] is True
+    assert r.status_code == status
+    assert r.get_json()["checks"]["github_site_budget"] is bool(slots_left)
     assert dict(fake_upstash.zrange(index.GH_GLOBAL_KEY, 0, -1, withscores=True)) == hits
+    assert fake_upstash.ttl(index.GH_GLOBAL_KEY) == -1
 
 
 @pytest.mark.parametrize("answer", [RuntimeError("down"), None, "unusable", -1, False])

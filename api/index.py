@@ -362,10 +362,13 @@ def _create_within(section: str, deadline: float, **kwargs):
     transport timeout is capped by the remaining time. A retryable failure
     gets a second try while _RETRY_MIN_SECONDS or more remain.
     """
+    retry_error = None
     for attempt in (1, 2):
         left = deadline - time.monotonic()
         if left <= 0:
-            raise _RegenerationDeadlineExceeded
+            raise _RegenerationDeadlineExceeded from retry_error
+        if retry_error is not None and left < _RETRY_MIN_SECONDS:
+            raise retry_error
         timeout = openai.Timeout(min(_OPENAI_CALL_SECONDS, left), connect=min(_OPENAI_CONNECT_SECONDS, left))
         try:
             return openai_client.chat.completions.create(timeout=timeout, **kwargs)
@@ -374,6 +377,7 @@ def _create_within(section: str, deadline: float, **kwargs):
             # The SDK raises APITimeoutError from the httpx timeout behind it.
             if attempt == 2 or left < _RETRY_MIN_SECONDS or isinstance(exc.__cause__, httpx.ReadTimeout):
                 raise
+            retry_error = exc
             logger.warning("regenerate.retry section=%s error=%s left=%.1f", section, type(exc).__name__, left)
 
 

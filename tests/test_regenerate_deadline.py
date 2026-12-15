@@ -95,6 +95,44 @@ def test_a_retry_gets_only_what_is_left_and_is_logged(caplog):
     assert line == "regenerate.retry section=about error=APIConnectionError left=15.0"
 
 
+def test_a_retry_can_start_with_exactly_ten_seconds_left():
+    clock = _Clock(0.0)
+
+    def log(*_args):
+        clock.now += 0.25
+
+    with (
+        _openai((39.75, _DROPPED), (0.0, "the completion"), clock=clock) as create,
+        patch("api.index.logger.warning", side_effect=log),
+    ):
+        assert _create_within("about", 50.0, model="m") == "the completion"
+    assert [c.kwargs["timeout"].read for c in create.call_args_list] == [20.0, 10.0]
+
+
+@pytest.mark.parametrize(
+    "logging_delay, error",
+    [
+        pytest.param(0.375, openai.APIConnectionError, id="under-ten-seconds"),
+        pytest.param(10.25, _RegenerationDeadlineExceeded, id="expired"),
+    ],
+)
+def test_a_retry_rechecks_its_budget_after_logging(logging_delay, error):
+    clock = _Clock(0.0)
+
+    def log(*_args):
+        clock.now += logging_delay
+
+    with (
+        _openai((39.75, _DROPPED), (0.0, "the completion"), clock=clock) as create,
+        patch("api.index.logger.warning", side_effect=log),
+        pytest.raises(error) as raised,
+    ):
+        _create_within("about", 50.0, model="m")
+    create.assert_called_once()
+    original = raised.value if error is openai.APIConnectionError else raised.value.__cause__
+    assert original is _DROPPED
+
+
 @pytest.mark.parametrize(
     "script, calls",
     [
