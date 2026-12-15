@@ -48,3 +48,10 @@ export const seedTheme = (page: Page, theme: "light" | "dark") =>
   page.addInitScript((selectedTheme) => {
     localStorage.setItem("ui-storage", JSON.stringify({ state: { theme: selectedTheme }, version: 0 }));
   }, theme);
+
+/** A routed catalogue using JSON (also valid YAML) for each authored record. */
+export const catalogueResponse = (files: Record<string, object>) => ({
+  json: Object.fromEntries(
+    Object.entries(files).map(([file, document]) => [file, JSON.stringify(document)]),
+  ),
+});

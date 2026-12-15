@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { test, expect, NO_REPO_ANSWER, readmeAnswer, seedTheme } from "./fixtures";
-import { servedProjects, site } from "./site";
+import { PROJECT_CATALOGUE_PATH } from "../src/utils/projectLoader";
+import { catalogueResponse, servedProjects, site } from "./site";
 
 /**
  * Link hover E2E Tests: what a pointer over a link does to its decoration.
@@ -34,12 +35,10 @@ const FIXTURE = "hover-fixture";
  * site's own GitHub owner, so either site serves it) and its README.
  */
 async function routeReadmeProject(page: Page) {
-  await page.route("**/content/projects/index.yaml", (route) =>
-    route.fulfill({ json: { projects: [`${FIXTURE}.yaml`] } }),
-  );
-  await page.route(`**/content/projects/${FIXTURE}.yaml`, (route) =>
-    route.fulfill({
-      json: {
+  await page.route(`**${PROJECT_CATALOGUE_PATH}`, (route) =>
+    route.fulfill(catalogueResponse({
+      "index.yaml": { projects: [`${FIXTURE}.yaml`] },
+      [`${FIXTURE}.yaml`]: {
         id: FIXTURE,
         title: "Hover fixture",
         description: "A fixture.",
@@ -47,7 +46,7 @@ async function routeReadmeProject(page: Page) {
         category: "web-app",
         url: `https://github.com/${site.github.username}/${FIXTURE}`,
       },
-    }),
+    })),
   );
   await page.route("**/api/v1/github/repo/**", (route) => route.fulfill(NO_REPO_ANSWER));
   await page.route("**/api/v1/github/readme/**", (route) =>
@@ -115,6 +114,7 @@ for (const theme of ["light", "dark"] as const) {
   });
 
   test(`a project row keeps no underline on hover, in ${theme}`, async ({ page }) => {
+    await routeReadmeProject(page);
     await open(page, theme, "/projects");
     await page.waitForLoadState("networkidle");
 
@@ -148,7 +148,7 @@ for (const theme of ["light", "dark"] as const) {
     await routeReadmeProject(page);
     await open(page, theme, `/projects/${FIXTURE}`);
 
-    // The README arrives after the page does.
+    await page.locator("details.readme-disclosure > summary").click();
     const link = page.locator("#readme").getByRole("link", { name: "the docs" });
     await expect(link).toBeVisible({ timeout: 15_000 });
     // Plain until the pointer is over it: the hover is what underlines it.

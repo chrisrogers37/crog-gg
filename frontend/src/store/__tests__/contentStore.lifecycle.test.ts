@@ -113,14 +113,14 @@ describe("loadContent", () => {
   it("keeps the rest when the projects fail", async () => {
     loadBio.mockResolvedValue(BIO);
     loadTimeline.mockResolvedValue(TIMELINE);
-    loadProjects.mockRejectedValue(new Error("content/projects/index.yaml answered 500"));
+    loadProjects.mockRejectedValue(new Error("content/projects/catalogue.json answered 500"));
 
     await useContentStore.getState().loadContent();
 
     expect(useContentStore.getState().loads).toEqual({
       bio: "ready",
       timeline: "ready",
-      projects: { error: "content/projects/index.yaml answered 500" },
+      projects: { error: "content/projects/catalogue.json answered 500" },
     });
   });
 

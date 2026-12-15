@@ -1,0 +1,25 @@
+.github-readme.loading {
+  padding: 2rem;
+}
+
+.readme-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.readme-skeleton > div {
+  height: 1rem;
+  background-color: var(--border-color);
+  border-radius: 8px;
+  animation: pulse 2s infinite;
+}
+
+@media (max-width: 480px) {
+  .github-readme.loading {
+    margin-inline: calc(-1 * var(--page-gutter, 1rem));
+    padding: 2rem var(--page-gutter, 1rem);
+    border-inline-width: 0;
+    border-radius: 0;
+  }
+}

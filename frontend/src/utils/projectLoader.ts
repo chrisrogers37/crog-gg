@@ -1,21 +1,11 @@
-import { projectIndexShape, projectShape, type RawProject } from "../config/contentSchema";
+import { record, text } from "../config/check";
+import { parseContent, projectIndexShape, projectShape, type RawProject } from "../config/contentSchema";
 import type { Project } from "../types/Project";
 import { fetchContent, parseYaml } from "./contentFile";
 
-/**
- * A 200 does not mean the file exists.
- *
- * An SPA fallback serves index.html for any path it does not recognise, so a
- * project YAML that is missing, renamed or misspelled in the index arrives as
- * an HTML document with status 200 and content-type text/html. Production no
- * longer has one (#174: unknown paths are real 404s), but the Vite dev server
- * still does, so `response.ok` is still not an existence check for these
- * assets everywhere they are read.
- *
- * js-yaml does not rescue that either: given an HTML document it returns a
- * *string* rather than throwing. The shape check is what catches it: a string
- * isn't the mapping a project file is ("the file: expected a mapping").
- */
+const CATALOGUE_FILE = "projects/catalogue.json";
+export const PROJECT_CATALOGUE_PATH = `/content/${CATALOGUE_FILE}`;
+const catalogueShape = record(text);
 
 /** A project as the page shows it: `url` falls back to the demo, then the repo. */
 const toProject = ({ url, ...project }: RawProject, featured: boolean): Project => ({
@@ -24,26 +14,27 @@ const toProject = ({ url, ...project }: RawProject, featured: boolean): Project 
   featured,
 });
 
-/**
- * index.yaml is the curated list, and it is the only one: what it lists, in
- * its order, is what the site shows (#190 M24).
- *
- * There used to be a hardcoded fallback list here for when the index fetch
- * failed. It was removed rather than resynced, because no correct version of it
- * exists: a second literal list is a source of truth that must be kept in step
- * by hand and had already drifted (it named a file that no longer exists, and
- * omitted three that do), while deriving the list from the directory instead
- * would surface projects the index deliberately withholds. The curation lives
- * in the index and nowhere else, so when the index is unavailable there is
- * nothing faithful left to render, and saying so beats quietly rendering a
- * different portfolio.
- */
-export const loadProjects = (): Promise<Project[]> =>
-  readProjects((file) => fetchContent(`projects/${file}`));
+/** The build and dev server serve the curated projects' exact authored texts. */
+export async function loadProjects(): Promise<Project[]> {
+  const catalogue = await fetchContent(CATALOGUE_FILE);
+  let raw: unknown;
+  try {
+    raw = JSON.parse(catalogue);
+  } catch {
+    throw new Error(`content/${CATALOGUE_FILE} contains invalid JSON`);
+  }
+  const files = parseContent(catalogueShape, raw, `content/${CATALOGUE_FILE}`);
+  return readProjects(async (file) => {
+    if (!Object.prototype.hasOwnProperty.call(files, file)) {
+      throw new Error(`content/${CATALOGUE_FILE} is missing ${file}`);
+    }
+    return files[file];
+  });
+}
 
 /**
  * The projects index.yaml lists, in index order. `read` returns a file's text
- * by its name in content/projects/: a fetch in the browser, the filesystem at
+ * by its name in content/projects/: the catalogue in the browser, the filesystem at
  * build time, where scripts/vite-prerender.ts writes a page per project from
  * this. So a project file that would fail to load fails the build instead of
  * shipping a page.
@@ -59,7 +50,7 @@ export const readProjects = async (
       `content/projects/index.yaml features ${index.featured}, which it doesn't list`,
     );
   }
-  return Promise.all(
+  const projects = await Promise.all(
     index.projects.map(async (file) =>
       toProject(
         parseYaml(projectShape, await read(file), `content/projects/${file}`),
@@ -67,4 +58,16 @@ export const readProjects = async (
       ),
     ),
   );
+  const filesById = new Map<string, string>();
+  for (const [i, project] of projects.entries()) {
+    const file = index.projects[i];
+    const previous = filesById.get(project.id);
+    if (previous !== undefined) {
+      throw new Error(
+        `content/projects/${previous} and content/projects/${file} both claim /projects/${project.id}`,
+      );
+    }
+    filesById.set(project.id, file);
+  }
+  return projects;
 };

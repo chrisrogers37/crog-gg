@@ -1,110 +1,80 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
-import { loadProjects, readProjects } from "./projectLoader";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { PROJECT_CATALOGUE_PATH, loadProjects, readProjects } from "./projectLoader";
 
-/**
- * Production answers a missing content file with a 404 (#184), which the
- * status check refuses. These cases guard a host that still answers with the
- * app's HTML at 200, as the Vite dev server does. js-yaml turns that HTML into
- * a string rather than throwing, so neither the status check nor the parse
- * reports it, and the loader used to build a project out of `undefined` fields
- * and render a blank card as though it were real work.
- *
- * So each case below asserts the loader REFUSES, not that it copes. Rendering
- * something is the bug.
- */
+const SPA_HTML = '<!doctype html><html lang="en"><body><div id="root"></div></body></html>';
 
-const SPA_HTML = `<!doctype html>
-<html lang="en"><head><meta charset="UTF-8" /></head><body><div id="root"></div></body></html>`;
+const PROJECT_YAML = "id: shared\ntitle: Shared\ndescription: A fixture\nicon: x\ncategory: tool\n";
+const INDEX_YAML = "featured: second.yaml\nprojects: [first.yaml, second.yaml]\n";
+const FILES = {
+  "index.yaml": INDEX_YAML,
+  "second.yaml": PROJECT_YAML.replace("shared", "other"),
+  "first.yaml": PROJECT_YAML,
+  "unlisted.yaml": PROJECT_YAML,
+};
 
-const INDEX_YAML = `projects:
-  - shuffify.yaml
-`;
-
-const SHUFFIFY_YAML = `id: shuffify
-title: Shuffify
-description: A better way to manage your Spotify playlists
-icon: music
-category: web
-`;
-
-/** Route each URL to a canned body, as a host with an SPA fallback would. */
-const serve = (routes: Record<string, string | null>) =>
-  vi.fn().mockImplementation((url: string) => {
-    const body = routes[url];
-    // null means "the origin has no such file", which an SPA fallback answers
-    // with 200 and an HTML document. Production answers it with a 404.
-    return Promise.resolve({
-      ok: true,
-      status: 200,
-      statusText: "OK",
-      text: () => Promise.resolve(body === null ? SPA_HTML : body),
-    });
+function serve(body: string, status = 200) {
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: status === 200,
+    status,
+    text: async () => body,
   });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
 
 describe("loadProjects", () => {
-  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => vi.unstubAllGlobals());
 
-  it("maps the projects the index lists", async () => {
-    globalThis.fetch = serve({
-      "/content/projects/index.yaml": INDEX_YAML,
-      "/content/projects/shuffify.yaml": SHUFFIFY_YAML,
-    });
+  it("normalizes indexed files in their curated order with a single catalogue request", async () => {
+    const fetchMock = serve(JSON.stringify(FILES));
 
     const projects = await loadProjects();
 
-    expect(projects).toHaveLength(1);
-    expect(projects[0].id).toBe("shuffify");
-    expect(projects[0].title).toBe("Shuffify");
+    expect(projects.map(({ id, featured, url }) => [id, featured, url])).toEqual([
+      ["shared", false, "#"],
+      ["other", true, "#"],
+    ]);
+    expect(fetchMock.mock.calls).toEqual([[PROJECT_CATALOGUE_PATH]]);
   });
 
-  it("refuses a project file that does not exist, rather than rendering a blank card", async () => {
-    globalThis.fetch = serve({
-      "/content/projects/index.yaml": INDEX_YAML,
-      "/content/projects/shuffify.yaml": null, // served the SPA HTML, status 200
-    });
+  it("refuses a non-ok catalogue response", async () => {
+    serve("", 404);
+
+    await expect(loadProjects()).rejects.toThrow("content/projects/catalogue.json answered 404");
+  });
+
+  it.each([SPA_HTML, '{"index.yaml":'])("refuses invalid JSON from the catalogue: %s", async (body) => {
+    serve(body);
+
+    await expect(loadProjects()).rejects.toThrow("content/projects/catalogue.json contains invalid JSON");
+  });
+
+  it("rejects a catalogue with non-string values", async () => {
+    serve(JSON.stringify({ ...FILES, "first.yaml": { id: "shared" } }));
+
+    await expect(loadProjects()).rejects.toThrow(/catalogue\.json.*\n +- first\.yaml: expected text/);
+  });
+
+  it("rejects a catalogue that lacks an indexed file", async () => {
+    serve(JSON.stringify({ "index.yaml": INDEX_YAML, "first.yaml": PROJECT_YAML }));
+
+    await expect(loadProjects()).rejects.toThrow("content/projects/catalogue.json is missing second.yaml");
+  });
+
+  it("names the authored file if its contents fail validation", async () => {
+    serve(JSON.stringify({ ...FILES, "first.yaml": SPA_HTML }));
 
     await expect(loadProjects()).rejects.toThrow(
-      /content\/projects\/shuffify\.yaml has 1 problem\(s\):\n {2}- the file: expected a mapping/,
+      /content\/projects\/first\.yaml has 1 problem\(s\):\n {2}- the file: expected a mapping/,
     );
   });
 
-  it("refuses an index that does not exist, rather than falling back to a different portfolio", async () => {
-    globalThis.fetch = serve({
-      "/content/projects/index.yaml": null, // served the SPA HTML, status 200
-    });
+  it("rejects a catalogue with duplicate routes", async () => {
+    serve(JSON.stringify({ ...FILES, "second.yaml": PROJECT_YAML }));
 
     await expect(loadProjects()).rejects.toThrow(
-      /content\/projects\/index\.yaml has 1 problem\(s\):\n {2}- the file: expected a mapping/,
+      "content/projects/first.yaml and content/projects/second.yaml both claim /projects/shared",
     );
-  });
-
-  it("refuses a non-ok index response", async () => {
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 500,
-      statusText: "Internal Server Error",
-      text: () => Promise.resolve(""),
-    });
-
-    await expect(loadProjects()).rejects.toThrow("content/projects/index.yaml answered 500");
-  });
-
-  it("does not invent projects the index omits", async () => {
-    // A project file the index doesn't list is still served, like everything
-    // in public/. The removed hardcoded fallback named such a file, so an
-    // index failure used to surface it. Nothing should reach for a file the
-    // index does not list.
-    const fetchMock = serve({
-      "/content/projects/index.yaml": INDEX_YAML,
-      "/content/projects/shuffify.yaml": SHUFFIFY_YAML,
-      "/content/projects/unlisted.yaml": "id: unlisted\ntitle: Unlisted\n",
-    });
-    globalThis.fetch = fetchMock;
-
-    const projects = await loadProjects();
-
-    expect(projects.map((p) => p.id)).toEqual(["shuffify"]);
-    expect(fetchMock).not.toHaveBeenCalledWith("/content/projects/unlisted.yaml");
   });
 });
 
@@ -140,6 +110,10 @@ describe("readProjects", () => {
     expect(repoOnly.url).toBe("https://github.com/a/b");
     const [both] = await readOne(`${VALID}demo: https://d.example\ngithub: https://github.com/a/b\n`);
     expect(both.url).toBe("https://d.example");
+    const [explicit] = await readOne(`${VALID}url: https://u.example\ndemo: https://d.example\ngithub: https://github.com/a/b\n`);
+    expect(explicit.url).toBe("https://u.example");
+    const [noLinks] = await readOne(VALID);
+    expect(noLinks.url).toBe("#");
   });
 
   it("checks links where the browser has no URL.canParse (Safari 16)", async () => {
@@ -159,6 +133,38 @@ describe("readProjects", () => {
         file === "index.yaml" ? "projects:\n  - a.yaml\n  - a.yaml\n" : VALID,
       ),
     ).rejects.toThrow("content/projects/index.yaml lists a.yaml twice");
+  });
+
+  it.each(["Shared", "Different"])(
+    "rejects two filenames with the same ID, even when the second title is %s",
+    async (title) => {
+      let resolveFirst!: (source: string) => void;
+      let resolveSecond!: (source: string) => void;
+      const first = new Promise<string>((resolve) => { resolveFirst = resolve; });
+      const second = new Promise<string>((resolve) => { resolveSecond = resolve; });
+      const read = vi.fn(async (file: string) => {
+        if (file === "index.yaml") return INDEX_YAML;
+        return file === "first.yaml" ? first : second;
+      });
+      const result = readProjects(read);
+      await vi.waitFor(() => expect(read.mock.calls).toEqual([
+        ["index.yaml"], ["first.yaml"], ["second.yaml"],
+      ]));
+      resolveSecond(PROJECT_YAML.replace("title: Shared", `title: ${title}`));
+      resolveFirst(PROJECT_YAML);
+
+      await expect(result).rejects.toThrow(
+        "content/projects/first.yaml and content/projects/second.yaml both claim /projects/shared",
+      );
+    },
+  );
+
+  it("ignores an unlisted draft with the same ID as a listed project", async () => {
+    const files: Record<string, string> = FILES;
+    const read = vi.fn(async (file: string) => files[file]);
+    const projects = await readProjects(read);
+    expect(projects.map(({ id }) => id)).toEqual(["shared", "other"]);
+    expect(read).not.toHaveBeenCalledWith("unlisted.yaml");
   });
 
   it("keeps index.yaml's order", async () => {

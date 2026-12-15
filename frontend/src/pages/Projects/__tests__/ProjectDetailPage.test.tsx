@@ -231,12 +231,18 @@ describe("A standard project's links", () => {
 
   it("puts the project's link under its description", () => {
     const hero = heroOf(STANDARD);
+    expect(hero.querySelector(".project-detail-note")).toBeNull();
     expect(hero.querySelector(".page-ctas a")).toHaveAttribute("href", "https://sample-project.example");
   });
 
   it("leaves the row of links out for a project that links nowhere", () => {
     // "#" is the loader's stand-in for a project with no url, demo or repo.
-    const hero = heroOf({ ...STANDARD, url: "#" });
+    const detail_notes = ["Access is limited.", "A design note."];
+    const hero = heroOf({ ...STANDARD, url: "#", detail_notes });
+    expect(Array.from(hero.querySelectorAll("p")).slice(-3).map((p) => p.textContent))
+      .toEqual([STANDARD.description, ...detail_notes]);
+    expect(screen.getByRole("button", { name: "go back" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "all projects" })).toHaveAttribute("href", "/projects");
     expect(hero.querySelector(".page-ctas")).toBeNull();
     expect(hero.querySelector("a")).toBeNull();
   });
@@ -248,6 +254,7 @@ describe("A standard project's links", () => {
  */
 describe("ProjectDetailPage across projects", () => {
   it("doesn't carry a crashed section over to the next project", async () => {
+    await import("../../../components/features/GitHubReadme");
     const project = (id: string): Project => ({
       ...STANDARD,
       id,
@@ -343,6 +350,7 @@ describe("ProjectDetailPage's GitHub panels", () => {
   });
 
   it("leaves the readme out once the repo turns out to have none, and keeps the other sections", async () => {
+    await import("../../../components/features/GitHubReadme");
     githubServed();
     useContentStore.setState({ projects: [{ ...LINKED, technologies: ["Python"] }] });
     vi.spyOn(githubService, "getReadme").mockResolvedValue(null);

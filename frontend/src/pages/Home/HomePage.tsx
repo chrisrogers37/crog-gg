@@ -28,6 +28,7 @@ import {
   Timeline,
 } from "../../components/sections";
 import { photoSrc, photoSrcSet } from "../../utils/photos";
+import { captureProjectReturn, restoreProjectReturn } from "./projectReturn";
 import "./HomePage.css";
 
 /** What the mobile menu links to: site.yaml's sections, then contact. */
@@ -120,6 +121,7 @@ function HomeContent() {
       projectsLoad !== "loading" &&
       showcase !== null &&
       answered,
+    restoreProjectReturn,
   );
 
   if (bioLoad === "loading" || !bio) {
@@ -159,7 +161,7 @@ function HomeContent() {
   };
 
   return (
-    <div className="page home-page">
+    <div className="page home-page" onClickCapture={captureProjectReturn}>
       <section className="page-hero home-hero" aria-labelledby="home-heading">
         {/* src goes last: attributes are set in order, and Safari starts
             fetching src the moment it is set, before srcset can choose. */}

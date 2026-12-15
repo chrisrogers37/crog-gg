@@ -135,20 +135,88 @@ jobs:
           expect "/ returns 200" "$(st /)" 200
           if c -I "$BASE/" | grep -qi '^content-security-policy:'; then pass "/ sends a CSP header"; else flunk "/ sends no CSP header"; fi
 
-          file=$(c "$BASE/content/projects/index.yaml" | grep -m1 -oE '[A-Za-z0-9._-]+\.yaml$')
-          slug=$(c "$BASE/content/projects/$file" | awk '/^id:/ {print $2; exit}')
-          if [ -n "$slug" ]; then
-            expect "a project deep link (/projects/$slug) returns 200" "$(st "/projects/$slug")" 200
-          else
-            flunk "no project id found via /content/projects/index.yaml"
-          fi
+          content_asset() {
+            local path="$1" output="${2:-/dev/null}" reply code type
+            if ! reply=$(c -o "$output" -w '%{http_code}:%{content_type}' "$BASE$path"); then
+              flunk "$path could not be fetched"
+              return 1
+            fi
+            code="${reply%%:*}"
+            type="${reply#*:}"
+            expect "$path returns 200" "$code" 200
+            case "$(tr '[:upper:]' '[:lower:]' <<<"$type")" in
+              "") flunk "$path has no content type"; return 1 ;;
+              text/html*|application/xhtml+xml*) flunk "$path is served as HTML ($type)"; return 1 ;;
+              *) pass "$path is served as $type" ;;
+            esac
+            [ "$code" = 200 ]
+          }
 
-          expect "/content/bio.yaml returns 200" "$(st /content/bio.yaml)" 200
-          type=$(c -o /dev/null -w '%{content_type}' "$BASE/content/bio.yaml")
-          case "$type" in
-            *text/html*) flunk "/content/bio.yaml is served as HTML ($type)" ;;
-            *) pass "/content/bio.yaml is served as $type" ;;
-          esac
+          content_asset /content/projects/index.yaml
+          if content_asset /content/projects/catalogue.json smoke-catalogue.json; then
+            if python3 - smoke-catalogue.json <<'PY'
+          import json
+          import sys
+
+          def nonblank(value):
+              return isinstance(value, str) and bool(value.strip())
+
+          try:
+              with open(sys.argv[1], encoding="utf-8") as response:
+                  catalogue = json.load(response)
+          except (OSError, ValueError) as error:
+              raise SystemExit(f"cannot read catalogue JSON: {error}") from error
+
+          if (not isinstance(catalogue, dict)
+                  or not nonblank(catalogue.get("index.yaml"))
+                  or not any(name != "index.yaml" and name.endswith(".yaml") and nonblank(text)
+                             for name, text in catalogue.items())):
+              raise SystemExit("expected authored index and project texts")
+          PY
+            then
+              pass "/content/projects/catalogue.json contains an index and project text"
+            else
+              flunk "/content/projects/catalogue.json is missing a usable catalogue"
+            fi
+          fi
+          if c -f "$BASE/sitemap.xml" -o smoke-sitemap.xml; then
+            # The sitemap uses canonical URLs, even on protected previews. Only
+            # an app-shaped detail path goes back to the verified BASE.
+            if detail_path=$(python3 - smoke-sitemap.xml <<'PY'
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+          from urllib.parse import urlsplit
+
+          namespace = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+          try:
+              root = ET.parse(sys.argv[1]).getroot()
+          except (OSError, ET.ParseError) as error:
+              raise SystemExit(f"cannot read sitemap XML: {error}") from error
+          if root.tag != "{%s}urlset" % namespace["sm"]:
+              raise SystemExit("expected a sitemap urlset")
+          for loc in root.findall("sm:url/sm:loc", namespace):
+              try:
+                  url = urlsplit((loc.text or "").strip())
+              except ValueError:
+                  continue
+              if (url.scheme in {"http", "https"} and url.hostname
+                      and not url.query and not url.fragment
+                      and re.fullmatch(r"/projects/[a-z0-9]+(?:-[a-z0-9]+)*", url.path)):
+                  print(url.path)
+                  break
+          else:
+              raise SystemExit("sitemap lists no project detail")
+          PY
+            ); then
+              expect "a project deep link ($detail_path) returns 200" "$(st "$detail_path")" 200
+            else
+              flunk "no valid project detail path could be read from /sitemap.xml"
+            fi
+          else
+            flunk "/sitemap.xml could not be downloaded"
+          fi
+          content_asset /content/bio.yaml
 
           expect "an unknown path returns 404" "$(st /smoke-no-such-page)" 404
 

@@ -1,6 +1,7 @@
 @reference "../../../index.css";
 
 .github-readme {
+  --readme-gutter: 2rem;
   --readme-code-background: theme("colors.white");
   overflow: hidden;
 }
@@ -9,40 +10,9 @@
   --readme-code-background: theme("colors.slate.900");
 }
 
-.github-readme.loading,
 .github-readme.empty {
   padding: 2rem;
   text-align: center;
-}
-
-/* Skeleton loading */
-.readme-skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.skeleton-line {
-  height: 1rem;
-  background-color: var(--border-color);
-  border-radius: 8px;
-  animation: pulse 2s infinite;
-}
-
-.skeleton-line.w-3-4 {
-  width: 75%;
-}
-
-.skeleton-line.w-full {
-  width: 100%;
-}
-
-.skeleton-line.w-5-6 {
-  width: 83.33%;
-}
-
-.skeleton-line.w-2-3 {
-  width: 66.67%;
 }
 
 /* Empty state */
@@ -55,14 +25,33 @@
   color: var(--primary-color);
 }
 
+.readme-disclosure > summary {
+  min-height: 44px;
+  padding: 0.75rem var(--readme-gutter);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.readme-source {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-inline: var(--readme-gutter);
+  margin-bottom: 0.5rem;
+}
+
+.readme-disclosure > summary:focus-visible {
+  outline-offset: -3px;
+}
+
 /* Content styling */
 .readme-content {
-  padding: 1.5rem 2rem;
+  padding: 1.5rem var(--readme-gutter);
   /* A long URL or word wraps rather than pushing past the card. */
   overflow-wrap: break-word;
 }
 
-.readme-content h1 {
+.readme-content .readme-heading-1 {
   font-size: 1.5rem;
   font-weight: 700;
   color: var(--text-color);
@@ -71,7 +60,7 @@
   margin-bottom: 1rem;
 }
 
-.readme-content h2 {
+.readme-content .readme-heading-2 {
   font-size: 1.25rem;
   font-weight: 600;
   color: var(--text-color);
@@ -79,7 +68,7 @@
   margin-bottom: 0.75rem;
 }
 
-.readme-content h3 {
+.readme-content .readme-heading-3 {
   font-size: 1.125rem;
   font-weight: 500;
   color: var(--text-color);
@@ -102,6 +91,10 @@
 .readme-content li {
   margin-bottom: 0.25rem;
   color: var(--text-color-secondary);
+}
+
+.readme-content [id] {
+  scroll-margin-top: calc(5rem + var(--safe-top));
 }
 
 .readme-content a {
@@ -275,11 +268,10 @@
     border-radius: 0;
   }
 
-  .readme-content {
-    padding: 1.5rem var(--page-gutter, 1rem);
+  .github-readme {
+    --readme-gutter: var(--page-gutter, 1rem);
   }
 
-  .github-readme.loading,
   .github-readme.empty {
     padding: 2rem var(--page-gutter, 1rem);
   }
