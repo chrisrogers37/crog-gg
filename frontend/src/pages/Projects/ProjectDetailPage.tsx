@@ -14,7 +14,7 @@ import { ReadmeLoading } from "../../components/features/GitHubReadme/ReadmeLoad
 import { EXTERNAL } from "../../content/links";
 import { hasOwnPage } from "../../content/ownPages";
 import { PROJECT_PAGE_LOADING, PROJECT_PAGES } from "../../content/projectPages";
-import { githubRepo, hasLiveDemo } from "../../utils/projectLinks";
+import { githubRepo, hasLiveDemo, projectVisitUrl } from "../../utils/projectLinks";
 import { useGithubOn, useScrollToHash } from "../../hooks";
 import { ProjectMark } from "../../components/common/ProjectMark";
 import { projectBrandStyle } from "../../content/projectPresentation";
@@ -105,9 +105,8 @@ function StandardProject({ project, repo, onReadmeSettled }: {
   onReadmeSettled: ReadmeSettled;
 }) {
   const liveDemo = hasLiveDemo(project);
-  // "#" is the loader's stand-in for no url, demo or repo.
-  const visit = project.url !== "#";
-  const repoLink = !!project.github && project.github !== project.url;
+  const visit = projectVisitUrl(project);
+  const repoLink = !!project.github && project.github !== visit;
   const eyebrow = [project.category, project.status].filter(Boolean).join(" · ");
 
   return (
@@ -125,8 +124,8 @@ function StandardProject({ project, repo, onReadmeSettled }: {
         {(visit || liveDemo || repoLink) && (
           <div className="page-ctas">
             {visit && (
-              <a href={project.url} className="btn btn-primary" {...EXTERNAL}>
-                {project.url.includes("github.com") ? "view on GitHub" : "visit"}
+              <a href={visit} className="btn btn-primary" {...EXTERNAL}>
+                {visit.includes("github.com") ? "view on GitHub" : "visit"}
               </a>
             )}
             {liveDemo && (

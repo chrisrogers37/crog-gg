@@ -69,7 +69,13 @@ export function prerender(): Plugin[] {
             res.setHeader("Content-Length", Buffer.byteLength(catalogue));
             res.end(req.method === "HEAD" ? undefined : catalogue);
           } catch (error) {
-            next(error);
+            // Vite's error middleware sends an overlay to the whole page.
+            // Let the projects section handle this request's failure instead.
+            const message = error instanceof Error ? error.message : String(error);
+            server.config.logger.error(message);
+            res.statusCode = 500;
+            res.setHeader("Content-Type", "text/plain; charset=utf-8");
+            res.end(req.method === "HEAD" ? undefined : message);
           }
         });
       },
@@ -77,8 +83,14 @@ export function prerender(): Plugin[] {
         const url = new URL(ctx.originalUrl ?? ctx.path, "http://dev");
         const pathname = url.pathname.replace(/(.)\/$/, "$1");
         const seo = loadSeo();
-        const { projects } = await readCatalogue();
-        return renderPage(seo, html, pageFor(seo, pathname, projects));
+        if (!/^\/projects\/[^/]+$/.test(pathname)) {
+          return renderPage(seo, html, pageFor(seo, pathname, []));
+        }
+
+        // A detail page can still render its loading error and retry when the
+        // catalogue is broken. The catalogue request itself reports the error.
+        const result = await readCatalogue().catch(() => null);
+        return renderPage(seo, html, pageFor(seo, pathname, result?.projects ?? []));
       },
     },
     {

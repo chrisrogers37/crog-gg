@@ -637,6 +637,7 @@ def test_a_proxy_with_no_repo_to_serve_says_so_once_at_import(tmp_path):
     (tmp_path / "site.yaml").write_text((fixture / "site.yaml").read_text(encoding="utf-8"), encoding="utf-8")
     projects = tmp_path / "public" / "content" / "projects"
     projects.mkdir(parents=True)
+    (projects / "index.yaml").write_text("projects: [project.yaml]\n", encoding="utf-8")
     (projects / "project.yaml").write_text("github: https://github.com/octocat/hello-world\n", encoding="utf-8")
     assert no_repo not in _import("api._lib.github_proxy", {**env, "SITE_DIR": str(tmp_path)})
 

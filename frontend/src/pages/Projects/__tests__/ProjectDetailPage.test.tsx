@@ -9,6 +9,7 @@ import { githubService, type Repository } from "../../../services/githubService"
 import type { Project } from "../../../types";
 import { makeProject, makeRepository } from "../../../test/builders";
 import { claudfather } from "../../../content/claudfather";
+import { readProjects } from "../../../utils/projectLoader";
 import { ProjectDetailPage } from "../ProjectDetailPage";
 
 // Restored after each test, so a stubbed action can't leak into the next.
@@ -238,7 +239,7 @@ describe("A standard project's links", () => {
   it("leaves the row of links out for a project that links nowhere", () => {
     // "#" is the loader's stand-in for a project with no url, demo or repo.
     const detail_notes = ["Access is limited.", "A design note."];
-    const hero = heroOf({ ...STANDARD, url: "#", detail_notes });
+    const hero = heroOf({ ...STANDARD, url: undefined, detail_notes });
     expect(Array.from(hero.querySelectorAll("p")).slice(-3).map((p) => p.textContent))
       .toEqual([STANDARD.description, ...detail_notes]);
     expect(screen.getByRole("button", { name: "go back" })).toBeInTheDocument();
@@ -338,6 +339,22 @@ describe("ProjectDetailPage's GitHub panels", () => {
       if (shown) expect(panel).toBeInTheDocument();
       else expect(panel).not.toBeInTheDocument();
     }
+  });
+
+  it("keeps the visit link for a demo-only GitHub project without loading panels", async () => {
+    const demo = `https://github.com/${OWNER}/demo`;
+    const projects = await readProjects(async (file) =>
+      file === "index.yaml" ? "projects: [sample-project.yaml]" :
+        `id: sample-project\ntitle: Sample project\ndescription: A fixture\ncategory: tool\ndemo: ${demo}`,
+    );
+    useContentStore.setState({ projects });
+    githubServed();
+    renderAt(["/projects/sample-project"]);
+
+    expect(screen.getByRole("link", { name: "view on GitHub" })).toHaveAttribute("href", demo);
+    for (const panel of panels()) expect(panel).not.toBeInTheDocument();
+    expect(githubService.getRepository).not.toHaveBeenCalled();
+    expect(githubService.getReadme).not.toHaveBeenCalled();
   });
 
   it("hides them for an owner the API doesn't serve", () => {
