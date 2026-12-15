@@ -144,11 +144,15 @@ export function RepoStats({ owner, repoName }: RepoStatsProps) {
     </>
   );
 
-  return repo ? (
-    <div className="card repo-stats">{panel}</div>
-  ) : (
-    <div className="card repo-stats loading" role="status" aria-label="Loading repository stats">
-      <div aria-hidden="true">{panel}</div>
+  const loading = repo === null;
+  return (
+    <div
+      className={`card repo-stats${loading ? " loading" : ""}`}
+      role={loading ? "status" : undefined}
+      aria-label={loading ? "Loading repository stats" : undefined}
+    >
+      {/* Keep this wrapper so React preserves the grid when the figures arrive. */}
+      <div className="repo-stats-content" aria-hidden={loading || undefined}>{panel}</div>
     </div>
   );
 }

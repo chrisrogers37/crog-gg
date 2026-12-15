@@ -108,12 +108,17 @@ describe("RepoStats with site.yaml's github.show_counts", () => {
     site.github = SITE_GITHUB;
   });
 
-  it("shows the counts when it's left out, as on site.example", async () => {
+  it("preserves the counts grid when figures arrive and show_counts is left out", async () => {
     expect(SITE_GITHUB.show_counts).toBeUndefined();
-    vi.spyOn(githubService, "getRepository").mockResolvedValue(repo("shown", 7));
+    const answer = deferred<Repository>();
+    vi.spyOn(githubService, "getRepository").mockReturnValue(answer.promise);
     const { container } = render(<RepoStats owner="owner" repoName="shown" />);
-    expect(await screen.findByText("7")).toBeInTheDocument();
-    expect(container.querySelector(".stats-grid")).toBeInTheDocument();
+    const grid = container.querySelector(".stats-grid");
+    expect(grid).toBeInTheDocument();
+
+    await act(async () => answer.resolve(repo("shown", 7)));
+    expect(screen.getByText("7")).toBeInTheDocument();
+    expect(container.querySelector(".stats-grid")).toBe(grid);
   });
 
   it("hides them when it's false, loading and loaded alike, and keeps the rest", async () => {

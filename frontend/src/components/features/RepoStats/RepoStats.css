@@ -7,7 +7,12 @@
   animation: pulse 2s infinite;
 }
 
-.repo-stats.loading > * {
+/* Reveal the content immediately when loading ends, even with reduced motion. */
+.repo-stats-content {
+  transition-property: none;
+}
+
+.repo-stats.loading > .repo-stats-content {
   visibility: hidden;
 }
 
