@@ -9,7 +9,7 @@ entries:
     domain: bamfunds.com
     start_date: "Nov 2026"
     end_date: present
-    one_liner: building AI-enabled corporate applications for the firm's processes
+    one_liner: building internal AI tools for the firm's corporate teams
 
   - type: role
     title: data platform lead

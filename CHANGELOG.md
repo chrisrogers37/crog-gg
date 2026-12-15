@@ -2,6 +2,17 @@
 
 Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The site deploys continuously from `main`, so entries are grouped by date (US Eastern) rather than by version.
 
+## 2026-12-15
+
+### Added
+
+- Journey opens with the lead engineer role at Balyasny Asset Management, starting in November 2026, with the firm's logo.
+
+### Changed
+
+- About opens with music and travel and leaves the job history to Journey.
+- The data platform lead role at Artemis ends in October 2026. The home page's Person schema lists Lead Engineer as the current title.
+
 ## 2026-12-12
 
 ### Changed
@@ -13,17 +24,6 @@ Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepac
 ### Fixed
 
 - Returning from a project to the home page’s projects section restores the card the visitor opened. The section shows “all projects” only when more projects remain in the index.
-
-## 2026-12-09
-
-### Added
-
-- The journey's newest entry is lead engineer at Balyasny Asset Management, from Nov 2026, with the firm's logo.
-
-### Changed
-
-- The journey's data platform lead entry at Artemis ends Oct 2026, where it ran to present, and its line is in the past tense: "led the data platform for blockchain and equities analytics".
-- The home page's Person schema gives the job title as Lead Engineer, where it was Data Platform Lead.
 
 ## 2026-12-07
 
