@@ -254,7 +254,6 @@ describe("A standard project's links", () => {
  */
 describe("ProjectDetailPage across projects", () => {
   it("doesn't carry a crashed section over to the next project", async () => {
-    await import("../../../components/features/GitHubReadme");
     const project = (id: string): Project => ({
       ...STANDARD,
       id,
@@ -282,7 +281,7 @@ describe("ProjectDetailPage across projects", () => {
     ).toBeInTheDocument();
     // By the owner in the project's own URL (#189).
     expect(githubService.getRepository).toHaveBeenCalledWith(OWNER, "alpha");
-    // The README's chunk loads on its own, so its fetch follows.
+    // The README availability check starts independently of the stats.
     await waitFor(() => expect(githubService.getReadme).toHaveBeenCalledWith(OWNER, "alpha"));
 
     await act(() => router.navigate("/projects/beta"));
@@ -350,7 +349,6 @@ describe("ProjectDetailPage's GitHub panels", () => {
   });
 
   it("leaves the readme out once the repo turns out to have none, and keeps the other sections", async () => {
-    await import("../../../components/features/GitHubReadme");
     githubServed();
     useContentStore.setState({ projects: [{ ...LINKED, technologies: ["Python"] }] });
     vi.spyOn(githubService, "getReadme").mockResolvedValue(null);
@@ -358,7 +356,7 @@ describe("ProjectDetailPage's GitHub panels", () => {
 
     // The section stands while the README is on its way.
     expect(screen.getByRole("heading", { name: /^readme$/i })).toBeInTheDocument();
-    // Its chunk loads on its own, so the fetch follows, and the answer takes it out.
+    // The reply takes the section out.
     await waitFor(() => expect(githubService.getReadme).toHaveBeenCalled());
     await waitFor(() =>
       expect(screen.queryByRole("heading", { name: /^readme$/i })).not.toBeInTheDocument(),

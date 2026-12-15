@@ -12,6 +12,7 @@ Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepac
 
 - About opens with music and travel and leaves the job history to Journey.
 - The data platform lead role at Artemis ends in October 2026. The home page's Person schema lists Lead Engineer as the current title.
+- Project detail pages defer the Markdown renderer until the README opens and load home content only when visitors enter home. Repository topics expand on request so a slow GitHub response does not move the next section.
 
 ## 2026-12-12
 

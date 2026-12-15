@@ -148,38 +148,67 @@ function holdReadme(page: Page) {
   return { routeReady, requested, release };
 }
 
-test("keeps the footer fixed between the README module and API loading states", async ({ page }) => {
+test("keeps the footer fixed when the README placeholder gives way to the closed disclosure", async ({ page }) => {
   test.skip(site.features?.github === "off", "This site hides GitHub panels");
-  let releaseModule!: () => void;
-  const pendingModule = new Promise<void>((resolve) => { releaseModule = resolve; });
-  await page.route("**/GitHubReadme/index.ts*", async (route) => {
-    await pendingModule;
-    await route.continue();
-  });
   const { routeReady, requested, release } = holdReadme(page);
-  const skeleton = page.locator("#readme .readme-skeleton");
   const footerOffset = () => page.locator(".project-footer").evaluate((element) => (element as HTMLElement).offsetTop);
 
   try {
     await routeReady;
-    await Promise.all([
-      page.waitForRequest("**/GitHubReadme/index.ts*"),
-      page.goto("/projects/foxtrot"),
-    ]);
+    await page.goto("/projects/foxtrot");
+    await requested;
     await expect(page.locator("#repository .repo-stats:not(.loading)")).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
-    await expect(skeleton).toBeVisible();
+    await expect(page.locator("#readme .readme-skeleton")).toBeVisible();
     const initial = await footerOffset();
 
-    releaseModule();
-    await requested;
-    await expect(skeleton).toBeVisible();
+    release();
+    await expect(page.locator("#readme summary")).toBeVisible();
     expect(await footerOffset()).toBe(initial);
   } finally {
-    releaseModule();
     release();
   }
 });
+
+for (const topics of [
+  [],
+  ["typescript", "developer-tools", "github-integration", "command-line", "agent-workflows", "automation", "repository"],
+]) {
+  test(`keeps the next section in place after a delayed repository response with ${topics.length} topics`, async ({ page }) => {
+    test.skip(site.features?.github === "off", "This site hides GitHub panels");
+    await page.setViewportSize({ width: 375, height: 812 });
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/api/v1/github/repo/**", async (route) => {
+      await pending;
+      await route.fulfill({ json: { ...REPO_ANSWER, language: "TypeScript", topics } });
+    });
+
+    try {
+      await page.goto("/projects/foxtrot");
+      const panel = page.locator("#repository .repo-stats");
+      const below = page.locator("#built-with");
+      const position = () => below.evaluate((section) => section.getBoundingClientRect().top + window.scrollY);
+      await expect(panel).toHaveClass(/loading/);
+      await page.evaluate(() => document.fonts.ready);
+      const initial = await position();
+      release();
+      await expect(panel).not.toHaveClass(/loading/);
+      expect(await position()).toBeCloseTo(initial, 0);
+      if (topics.length) {
+        const summary = panel.locator("summary");
+        const list = panel.getByRole("list", { name: "Topics" });
+        await expect(list).toBeHidden();
+        await summary.press("Enter");
+        await expect(list.getByRole("listitem")).toHaveCount(topics.length);
+      } else {
+        await expect(panel.locator("summary")).toHaveCount(0);
+      }
+    } finally {
+      release();
+    }
+  });
+}
 
 const disclosure = (page: Page) => page.locator("#readme details");
 
@@ -278,6 +307,7 @@ test("controls the README with native keys and same-document fragments", async (
   const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
   await summary.press("Enter");
   await expect(disclosure(page)).toHaveJSProperty("open", true);
+  await expect(firstNote).toBeVisible();
   await page.keyboard.press(tab);
   await expect(firstNote).toBeFocused();
   await page.keyboard.press("Enter");

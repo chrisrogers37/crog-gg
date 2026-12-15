@@ -56,6 +56,29 @@ describe("README fragment navigation", () => {
     expect(ownsReadmeFragment()).toBe(false);
   });
 
+  it("waits for the article even in an open disclosure when the footnote was not yet mounted", () => {
+    const { disclosure, scrolled, result, settle, changeAddress } = setup("");
+    const requestArticle = vi.fn();
+    disclosure.open = true;
+    act(() => result.current(disclosure, requestArticle));
+    changeAddress(detail + "#" + footnote);
+    expect(requestArticle).toHaveBeenCalledOnce();
+    expect(scrolled).not.toHaveBeenCalled();
+    settle();
+    expect(scrolled.mock.contexts).toEqual([document.getElementById(footnote)]);
+  });
+
+  it("drops the pending jump if the visitor scrolls while the article loads", () => {
+    const { disclosure, scrolled, result, settle } = setup("#" + footnote);
+    const requestArticle = vi.fn();
+    act(() => result.current(disclosure, requestArticle));
+    expect(requestArticle).toHaveBeenCalledOnce();
+    window.dispatchEvent(new WheelEvent("wheel"));
+    settle();
+    expect(disclosure.open).toBe(false);
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
   it("retargets a pending jump when the hash changes before the README settles", () => {
     const { section, scrolled, settle, changeAddress } = setup("#" + footnote);
     changeAddress(detail + "#readme");

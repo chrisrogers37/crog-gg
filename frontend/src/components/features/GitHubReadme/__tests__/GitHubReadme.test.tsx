@@ -2,6 +2,9 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { githubService } from "../../../../services/githubService";
 import { GitHubReadme } from "../GitHubReadme";
+// Load the renderer for these DOM assertions. The production browser test
+// verifies the real request stays deferred until expansion.
+import "../ReadmeArticle";
 
 describe("GitHubReadme", () => {
   afterEach(() => {
@@ -60,8 +63,9 @@ describe("GitHubReadme", () => {
 
     const summary = await screen.findByText("read full README");
     expect(summary.closest("details")).not.toHaveAttribute("open");
+    expect(document.querySelector(".readme-content")).toBeNull();
     fireEvent.click(summary);
-    expect(screen.getByRole("checkbox", { name: /done/i })).toBeChecked();
+    expect(await screen.findByRole("checkbox", { name: /done/i })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: /to do/i })).not.toBeChecked();
     const table = screen.getByRole("table");
     // A box a keyboard can reach, since it may need scrolling sideways.
@@ -91,7 +95,7 @@ ${"#".repeat(rank + 1)} Nested
     expect(source).toHaveAttribute("target", "_blank");
     fireEvent.click(screen.getByText("read full README"));
 
-    expect(screen.getByRole("heading", { name: "A title", level: 3 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "A title", level: 3 })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Nested", level: 4 })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Deep", level: 9 - rank })).toBeInTheDocument();
     const contents = screen.getByRole("link", { name: "Contents" });

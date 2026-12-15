@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import site from "virtual:site-config";
 import { RepoStats } from "../RepoStats";
@@ -69,7 +69,10 @@ describe("RepoStats' topics", () => {
     });
     render(<RepoStats owner="owner" repoName="tagged" />);
 
-    const topics = await screen.findByRole("list", { name: "Topics" });
+    const summary = await screen.findByText("topics", { exact: true });
+    expect(summary.closest("details")).not.toHaveAttribute("open");
+    fireEvent.click(summary);
+    const topics = screen.getByRole("list", { name: "Topics" });
     expect(topics).toHaveClass("pills");
     expect(within(topics).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       "agents",

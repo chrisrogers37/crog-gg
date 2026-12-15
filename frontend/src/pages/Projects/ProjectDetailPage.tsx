@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams, Link, useLocation, useNavigate } from "react-router";
 import { useProjects, useLoad, useContentStore } from "../../store";
 import type { Project } from "../../types";
@@ -10,7 +10,7 @@ import { SEO } from "../../components/SEO";
 import { projectBreadcrumbs, projectMeta } from "../../seo";
 import { ProjectDemo } from "../../components/features/ProjectDemo";
 import { RepoStats } from "../../components/features/RepoStats";
-import { ReadmeLoading } from "../../components/features/GitHubReadme/ReadmeLoading";
+import { GitHubReadme, type ReadmeSettled } from "../../components/features/GitHubReadme";
 import { EXTERNAL } from "../../content/links";
 import { hasOwnPage } from "../../content/ownPages";
 import { PROJECT_PAGE_LOADING, PROJECT_PAGES } from "../../content/projectPages";
@@ -20,16 +20,6 @@ import { ProjectMark } from "../../components/common/ProjectMark";
 import { projectBrandStyle } from "../../content/projectPresentation";
 import { ownsReadmeFragment, useReadmeFragment } from "./useReadmeFragment";
 import "./ProjectDetailPage.css";
-
-type ReadmeSettled = (disclosure: HTMLDetailsElement | null) => void;
-
-// react-markdown and highlight.js, in a chunk of their own: fetched only for
-// a page that shows a README, not for Claudfather's, which has none.
-const GitHubReadme = lazy(() =>
-  import("../../components/features/GitHubReadme").then((m) => ({
-    default: m.GitHubReadme,
-  })),
-);
 
 /**
  * The README's section, left out once the reply says the repo has none. Keyed
@@ -49,9 +39,7 @@ function ReadmeSection({ owner, name, onSettled }: {
   return (
     <PageSection id="readme" heading="readme">
       <ErrorBoundary compact>
-        <Suspense fallback={<ReadmeLoading />}>
-          <GitHubReadme owner={owner} repoName={name} onMissing={onMissing} onSettled={onSettled} />
-        </Suspense>
+        <GitHubReadme owner={owner} repoName={name} onMissing={onMissing} onSettled={onSettled} />
       </ErrorBoundary>
     </PageSection>
   );

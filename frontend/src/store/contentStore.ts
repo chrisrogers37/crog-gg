@@ -58,7 +58,7 @@ interface ContentState {
 
 interface ContentActions {
   // Data loading: everything, then one part again after it failed
-  loadContent: () => Promise<void>;
+  loadContent: (options?: { includeProjects?: boolean }) => Promise<void>;
   reloadTimeline: () => Promise<void>;
   reloadProjects: () => Promise<void>;
 
@@ -198,12 +198,12 @@ export const useContentStore = create<ContentStore>()(
        * the others' sections up.
        * Called once on app initialization, and by the home page's retry.
        */
-      loadContent: async () => {
+      loadContent: async ({ includeProjects = true } = {}) => {
         await Promise.all([
           // Stored for reset, too
           reload("bio", loadBio, (bio) => ({ bio, originalBio: bio })),
           reload("timeline", loadTimeline, (timeline) => ({ timeline })),
-          reload("projects", loadProjects, (projects) => ({ projects })),
+          includeProjects ? get().reloadProjects() : undefined,
           // With the rest, not once the home page is up: a link to the contact
           // section waits for it (HomePage).
           loadShowcase().then((showcase) => set({ showcase })),

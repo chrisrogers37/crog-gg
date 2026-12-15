@@ -1,5 +1,7 @@
 import type { APIRequestContext } from "@playwright/test";
-import { test, expect } from "./fixtures";
+import { test, expect, readmeAnswer, REPO_ANSWER, catalogueResponse } from "./fixtures";
+import { hasOwnPage } from "../src/content/ownPages";
+import { githubRepo } from "../src/utils/projectLinks";
 import { PROJECT_CATALOGUE_PATH } from "../src/utils/projectLoader";
 import { authoredCatalogue, cardOf, servedProjects, site } from "./site";
 
@@ -95,6 +97,89 @@ test.describe("Prerendered heads", () => {
     expect(rawRequests).toEqual([]);
     expect(catalogueResponses).toEqual([200]);
   });
+
+  test("standard details defer the built README renderer until opening", async ({ page, request }) => {
+    test.skip(site.features?.github === "off", "This site hides GitHub panels");
+    const owners = [site.github.username, ...(site.github.allowed_owners ?? [])].map((name) => name.toLowerCase());
+    const standardProjects = (await servedProjects(request)).filter(({ id }) => !hasOwnPage(id));
+    const servedRepo = [...standardProjects].reverse().find((entry) => {
+      const repo = githubRepo(entry);
+      return repo && owners.includes(repo.owner.toLowerCase());
+    });
+    const project = servedRepo ?? standardProjects[0];
+    test.skip(!project, "This site has no standard detail route");
+    if (!servedRepo) {
+      // The fictional site has no GitHub project. Give an existing route a
+      // synthetic repository while exercising the actual production bundle.
+      await page.route(`**${PROJECT_CATALOGUE_PATH}`, (route) => route.fulfill(catalogueResponse({
+        "index.yaml": { projects: ["readme.yaml"] },
+        "readme.yaml": {
+          id: project.id, title: project.title, description: project.description,
+          category: project.category, technologies: project.technologies,
+          github: `https://github.com/${site.github.username}/sample`,
+        },
+      })));
+    }
+    await page.route("**/api/v1/github/repo/**", (route) => route.fulfill({ json: REPO_ANSWER }));
+    await page.route("**/api/v1/github/readme/**", (route) => route.fulfill({
+      json: readmeAnswer("# Sample README\n\nThis article renders on request."),
+    }));
+
+    const requested: string[] = [];
+    page.on("request", (entry) => requested.push(new URL(entry.url()).pathname));
+    const renderer = /\/(ReadmeArticle|vendor-markdown)-/;
+    await page.goto(`/projects/${project!.id}`);
+    const summary = page.getByText("read full README", { exact: true });
+    await expect(summary).toBeVisible();
+    await expect(page.locator("#readme article")).toHaveCount(0);
+    expect(requested.filter((path) => renderer.test(path))).toEqual([]);
+    expect(requested.filter((path) => path.includes("vendor-motion-"))).toEqual([]);
+
+    await summary.press("Enter");
+    await expect(page.locator("#readme").getByRole("heading", { name: "Sample README" })).toBeVisible();
+    expect(requested.some((path) => path.includes("ReadmeArticle-") && path.endsWith(".js"))).toBe(true);
+    expect(requested.some((path) => path.includes("vendor-markdown-") && path.endsWith(".js"))).toBe(true);
+    expect(requested.filter((path) => path.includes("/api/v1/github/readme/"))).toHaveLength(1);
+  });
+
+  for (const dedicated of [true, false]) {
+    test(`loads home YAML only on first SPA entry to home from a ${dedicated ? "dedicated" : "standard"} detail`, async ({
+      page, request,
+    }) => {
+      const project = (await servedProjects(request)).reverse().find(({ id }) => hasOwnPage(id) === dedicated);
+      test.skip(!project, "This site has no project with the requested page template");
+      await page.route("**/api/v1/github/repo/**", (route) => route.fulfill({ json: REPO_ANSWER }));
+      await page.route("**/api/v1/github/readme/**", (route) => route.fulfill({ status: 204 }));
+
+      const requested: string[] = [];
+      page.on("request", (entry) => requested.push(new URL(entry.url()).pathname));
+      const homeYaml = () => requested.filter((path) => /^\/content\/(bio|timeline|showcase)\.yaml$/.test(path));
+      const catalogues = () => requested.filter((path) => path === PROJECT_CATALOGUE_PATH);
+      const detailPath = `/projects/${project!.id}`;
+      await page.goto(detailPath);
+      const mainHeading = page.getByRole("heading", { level: 1 });
+      await expect(mainHeading).toBeVisible();
+      expect(homeYaml()).toEqual([]);
+      expect(requested.filter((path) => path.includes("vendor-motion-"))).toEqual([]);
+      expect(catalogues()).toHaveLength(1);
+
+      const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb" });
+      await breadcrumb.locator('a[href="/"]').click();
+      await expect(page).toHaveURL(/\/$/);
+      await expect(breadcrumb).toHaveCount(0);
+      await expect(mainHeading).toBeVisible();
+      expect(homeYaml().sort()).toEqual(["/content/bio.yaml", "/content/showcase.yaml", "/content/timeline.yaml"]);
+      expect(catalogues()).toHaveLength(1);
+
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`${detailPath}$`));
+      await breadcrumb.locator('a[href="/"]').click();
+      await expect(page).toHaveURL(/\/$/);
+      await expect(mainHeading).toBeVisible();
+      expect(homeYaml()).toHaveLength(3);
+      expect(catalogues()).toHaveLength(1);
+    });
+  }
 
   test("every indexed project ships a head naming that project", async ({
     request,

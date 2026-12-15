@@ -1,6 +1,4 @@
 import { useState, useEffect } from "react";
-import { motion } from "framer-motion";
-import { useMotionPreference } from "../../../hooks/useMotionPreference";
 import site from "virtual:site-config";
 import { githubService, type RepoFigures } from "../../../services/githubService";
 import "./RepoStats.css";
@@ -33,7 +31,6 @@ const PLACEHOLDER: RepoFigures = {
  * - License
  */
 export function RepoStats({ owner, repoName }: RepoStatsProps) {
-  const reduceMotion = useMotionPreference();
   const [repo, setRepo] = useState<RepoFigures | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -73,9 +70,8 @@ export function RepoStats({ owner, repoName }: RepoStatsProps) {
     return null;
   }
 
-  // While it loads, the panel is a typical repo's, unseen behind a skeleton,
-  // so the real figures arriving move nothing below it, at any width: a
-  // fixed-height block was shorter than the panel, which wraps on a phone.
+  // Lay out the same grid and a typical metadata row behind the skeleton.
+  // The topic slot keeps its height until the visitor opens the disclosure.
   const shown = repo ?? PLACEHOLDER;
   // The repo's stars, forks, watchers and open issues: `github.show_counts`
   // in site.yaml, shown if left out. Chris, 2026-10-04: low counts undermine a
@@ -101,18 +97,12 @@ export function RepoStats({ owner, repoName }: RepoStatsProps) {
       {/* Main stats, unless site.yaml hides them */}
       {showCounts && (
         <div className="stats-grid">
-          {stats.map((stat, index) => (
-            <motion.div
-              key={stat.label}
-              className="stat-item"
-              initial={repo && !reduceMotion ? { opacity: 0, y: 10 } : false}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: reduceMotion ? 0 : 0.3, delay: reduceMotion ? 0 : index * 0.1 }}
-            >
+          {stats.map((stat) => (
+            <div key={stat.label} className="stat-item">
               <span className="stat-icon" aria-hidden="true">{stat.icon}</span>
               <span className="stat-value">{stat.value.toLocaleString()}</span>
               <span className="stat-label">{stat.label}</span>
-            </motion.div>
+            </div>
           ))}
         </div>
       )}
@@ -139,14 +129,18 @@ export function RepoStats({ owner, repoName }: RepoStatsProps) {
         </span>
       </div>
 
-      {/* Topics */}
-      {shown.topics.length > 0 && (
-        <ul className="pills repo-topics" aria-label="Topics">
-          {shown.topics.map((topic) => (
-            <li key={topic}>{topic}</li>
-          ))}
-        </ul>
-      )}
+      <div className="repo-topic-slot">
+        {shown.topics.length > 0 && (
+          <details>
+            <summary>topics</summary>
+            <ul className="pills repo-topics" aria-label="Topics">
+              {shown.topics.map((topic) => (
+                <li key={topic}>{topic}</li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </div>
     </>
   );
 

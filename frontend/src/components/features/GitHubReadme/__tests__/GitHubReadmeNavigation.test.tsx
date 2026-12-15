@@ -27,14 +27,14 @@ it.each(["missing", "failed"] as const)("keeps the current README when the previ
   );
   rerender(<GitHubReadme owner="example" repoName="current" onMissing={onMissing} onSettled={onSettled} />);
   const current = await screen.findByText("read full README");
-  expect(onSettled).toHaveBeenCalledExactlyOnceWith(current.closest("details"));
+  expect(onSettled).toHaveBeenCalledExactlyOnceWith(current.closest("details"), expect.any(Function));
 
   await act(async () => {
     if (result === "missing") resolvePrevious(null);
     else rejectPrevious(new Error("Previous repository is unavailable"));
   });
 
-  expect(screen.getByText("Current project notes")).toBeInTheDocument();
+  expect(screen.getByText("read full README")).toBe(current);
   expect(screen.queryByText("Unable to load README")).not.toBeInTheDocument();
   expect(onMissing).not.toHaveBeenCalled();
   expect(onSettled).toHaveBeenCalledTimes(1);

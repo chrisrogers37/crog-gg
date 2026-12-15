@@ -1,14 +1,23 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { matchPath } from "react-router";
 import { useContentStore } from "../store";
 
-/**
- * Loads the content once, at the app root (Layout). Each part's load is in
- * the store (`useLoad`), since each section shows its own (#190 M23).
- */
-export function useContentLoader() {
+/** Start each route's data once per visit, keeping the results across SPA navigation. */
+export function useContentLoader(pathname: string) {
   const loadContent = useContentStore((state) => state.loadContent);
+  const reloadProjects = useContentStore((state) => state.reloadProjects);
+  const started = useRef({ projects: false, home: false });
 
   useEffect(() => {
-    loadContent();
-  }, [loadContent]);
+    const isHome = pathname === "/";
+    const isProjects = matchPath("/projects/*", pathname) !== null;
+    if (isHome && !started.current.home) {
+      const includeProjects = !started.current.projects;
+      started.current = { home: true, projects: true };
+      void loadContent({ includeProjects });
+    } else if (isProjects && !started.current.projects) {
+      started.current.projects = true;
+      void reloadProjects();
+    }
+  }, [pathname, loadContent, reloadProjects]);
 }
