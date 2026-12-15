@@ -9,14 +9,14 @@ import logging
 import threading
 import time
 from contextlib import ExitStack
-from unittest.mock import ANY, MagicMock, patch
+from unittest.mock import ANY, MagicMock, call, patch
 
 import pytest
 import requests
 
 import api.index as index
 
-_CHECKS = {"openai_key", "redis_configured", "redis_ping", "github_token", "github_quota"}
+_CHECKS = {"openai_key", "redis_configured", "redis_ping", "github_token", "github_quota", "github_site_budget"}
 
 
 @pytest.fixture(autouse=True)
@@ -39,15 +39,17 @@ def _rate_limit(remaining=4999, status=200):
     return r
 
 
-def _deps(stack, openai_key=True, ping="PONG", token="tok", github=None):
+def _deps(stack, openai_key=True, ping="PONG", token="tok", github=None, site_count=0):
     """Patch every dependency; healthy unless an argument says otherwise."""
     fake_openai = MagicMock()
     stack.enter_context(patch("api.index.openai_client", fake_openai if openai_key else None))
-    command = stack.enter_context(patch("api.index.redis_client.command"))
-    if isinstance(ping, Exception):
-        command.side_effect = ping
-    else:
-        command.return_value = ping
+    def redis(operation, *_args):
+        result = {"PING": ping, "ZCOUNT": site_count}[operation]
+        if isinstance(result, Exception):
+            raise result
+        return result() if callable(result) else result
+
+    command = stack.enter_context(patch("api.index.redis_client.command", side_effect=redis))
     stack.enter_context(patch("api.index.redis_client.is_configured", return_value=True))
     stack.enter_context(patch("api.index.GITHUB_TOKEN", token))
     # `is None`, not `or`: a real requests.Response with a 4xx/5xx status is falsy.
@@ -65,6 +67,7 @@ def test_healthy_returns_200_with_every_check(client):
     assert body["ok"] is True
     assert set(body["checks"]) == _CHECKS
     assert body["checks"]["github_quota"] is True
+    assert body["checks"]["github_site_budget"] is True
     assert r.headers["Cache-Control"] == "no-store"
 
 
@@ -90,6 +93,7 @@ def test_expired_github_token_is_503(client):
         r = client.get("/api/health")
     assert r.status_code == 503
     assert r.get_json()["checks"]["github_quota"] is None
+    assert r.get_json()["checks"]["github_site_budget"] is True
 
 
 def test_exhausted_github_quota_is_503(client):
@@ -98,6 +102,43 @@ def test_exhausted_github_quota_is_503(client):
         r = client.get("/api/health")
     assert r.status_code == 503
     assert r.get_json()["checks"]["github_quota"] is False
+    assert r.get_json()["checks"]["github_site_budget"] is True
+
+
+@pytest.mark.parametrize("token", ["tok", None])
+def test_a_full_site_budget_is_503_even_when_upstream_quota_is_available(client, token):
+    with ExitStack() as stack:
+        _deps(stack, token=token, site_count=index.GH_GLOBAL_HOURLY_MAX + 7)
+        r = client.get("/api/health")
+    assert r.status_code == 503
+    assert r.get_json()["checks"]["github_quota"] is True
+    assert r.get_json()["checks"]["github_site_budget"] is False
+    assert str(index.GH_GLOBAL_HOURLY_MAX + 7) not in r.get_data(as_text=True)
+
+
+def test_site_budget_read_counts_only_live_hits_and_leaves_the_window_intact(client, fake_upstash):
+    now = 10_000.0
+    cutoff = int(now * 1000) - index.GH_GLOBAL_WINDOW * 1000
+    hits = {f"live-{i}": cutoff + 1 for i in range(index.GH_GLOBAL_HOURLY_MAX - 1)}
+    hits.update({"expired": cutoff - 1, "boundary": cutoff})
+    fake_upstash.zadd(index.GH_GLOBAL_KEY, hits)
+    with ExitStack() as stack:
+        stack.enter_context(patch("api.index.redis_client.is_configured", return_value=True))
+        stack.enter_context(patch("api.index.rate_limit.time")).time.return_value = now
+        stack.enter_context(patch("api.index.requests.get", return_value=_rate_limit()))
+        r = client.get("/api/health")
+    assert r.status_code == 200
+    assert r.get_json()["checks"]["github_site_budget"] is True
+    assert dict(fake_upstash.zrange(index.GH_GLOBAL_KEY, 0, -1, withscores=True)) == hits
+
+
+@pytest.mark.parametrize("answer", [RuntimeError("down"), None, "unusable", -1, False])
+def test_unknown_site_budget_does_not_fail_health(client, answer):
+    with ExitStack() as stack:
+        _deps(stack, site_count=answer)
+        r = client.get("/api/health")
+    assert r.status_code == 200
+    assert r.get_json()["checks"]["github_site_budget"] is None
 
 
 def test_no_github_token_is_still_healthy(client):
@@ -130,7 +171,7 @@ def test_result_is_cached_for_30_seconds(client):
         refreshed = client.get("/api/health")
     assert first.status_code == cached.status_code == 200
     assert refreshed.status_code == 503
-    assert command.call_count == 2
+    assert command.call_count == 4
     assert get.call_count == 2
 
 
@@ -138,19 +179,21 @@ def test_the_checks_make_the_calls_they_claim(client):
     with ExitStack() as stack:
         _fake, command, get = _deps(stack)
         client.get("/api/health")
-    command.assert_called_once_with("PING")
+    command.assert_has_calls(
+        [call("PING"), call("ZCOUNT", index.GH_GLOBAL_KEY, ANY, "+inf")],
+        any_order=True,
+    )
+    assert command.call_count == 2
     get.assert_called_once_with(f"{index.GITHUB_API}/rate_limit", headers=ANY, timeout=5)
 
 
 def test_concurrent_misses_share_one_refresh(client):
     with ExitStack() as stack:
-        _fake, command, get = _deps(stack)
-
-        def slow_ping(*_args):
+        def slow_ping():
             time.sleep(0.2)
             return "PONG"
 
-        command.side_effect = slow_ping
+        _fake, command, get = _deps(stack, ping=slow_ping)
         statuses = []
 
         def hit():
@@ -163,7 +206,7 @@ def test_concurrent_misses_share_one_refresh(client):
         for t in threads:
             t.join()
     assert statuses == [200] * 8
-    assert command.call_count == 1
+    assert command.call_count == 2
     assert get.call_count == 1
 
 
@@ -236,11 +279,13 @@ def _with_modes(stack, **modes):
 def test_a_fork_with_neither_key_nor_upstash_is_healthy(client):
     # SUMMON isn't served there, by design, so its parts aren't missing.
     with ExitStack() as stack:
-        _deps(stack, openai_key=False, ping=RuntimeError("no Upstash"))
+        _fake, command, _get = _deps(stack, openai_key=False, ping=RuntimeError("no Upstash"))
         stack.enter_context(patch("api.index.redis_client.is_configured", return_value=False))
         r = client.get("/api/health")
     assert r.status_code == 200
     assert r.get_json()["ok"] is True
+    assert r.get_json()["checks"]["github_site_budget"] is None
+    command.assert_called_once_with("PING")
 
 
 def test_regenerate_off_skips_its_checks(client):
@@ -267,9 +312,11 @@ def test_regenerate_on_needs_its_parts_even_with_neither_set(client):
 
 def test_github_off_skips_the_github_check_and_its_call(client):
     with ExitStack() as stack:
-        _fake_openai, _command, get = _deps(stack, github=_rate_limit(status=401))
+        _fake_openai, command, get = _deps(stack, github=_rate_limit(status=401))
         _with_modes(stack, github_mode="off")
         r = client.get("/api/health")
     assert r.status_code == 200
     assert r.get_json()["checks"]["github_quota"] is None
+    assert r.get_json()["checks"]["github_site_budget"] is None
     get.assert_not_called()
+    command.assert_called_once_with("PING")

@@ -52,11 +52,11 @@ Every route is in `api/index.py`. Shared helpers are in `api/_lib/`: the undersc
 5. **The daily caps:** one slot per section, in two rolling 24 h windows: the visitor's (30) and the site's (300). The page sends one section per press (#190 M07), so a press uses one slot: 30 presses a day per visitor.
    - The visitor's full is 429 (`limit: "daily"`). The site's full is 503 (`limit: "budget"`).
    - Charged before any model call, so a request that then fails still spends its slots (#107), and forcing errors can't buy free generations.
-6. **The rewrite:** one lore register is picked per press. Each section is rewritten in parallel, under a 45 s deadline for the whole press. A section is retried once after a connection failure or an OpenAI server error, if time allows; a read timeout isn't retried, since it would pay for the same slow generation twice.
+6. **The rewrite:** one lore register is picked per press. The 45 s deadline starts at handler entry, so validation and metering count against the time left for the parallel section rewrites. New OpenAI attempts require time remaining, and a connection failure or OpenAI server error gets at most one retry with at least 10 s left. A read timeout uses no retry. At the deadline the handler stops waiting for rewrites and marks unfinished sections as `deadline_exceeded`. An OpenAI call already in flight may finish after the response.
 7. **The checks on what came back:**
    - each rewrite must be recognisably the section it replaces;
    - fields the model must never write are put back from the original (`_UNAUTHORED_KEYS`: `email` and `social_links`, which the page turns into links, #98).
-8. **The answer:** 200 with the rewritten sections and any `failed_sections`. It's 500 only when nothing came back. Either way the cooldown is already running, and the answer says so.
+8. **The answer:** 200 with the completed rewrites and any `failed_sections`. It's 500 when every rewrite failed or timed out. Both responses include the cooldown started at step 4.
 
 If Redis is unreachable at step 4 or 5, the answer is 503: the paid path fails closed, so it never runs unmetered (#113). The GitHub endpoints' rate limiter fails open instead.
 
@@ -83,7 +83,10 @@ Each section costs the visitor a daily slot, so send only what the page shows (#
 - **A visitor** is the client address Vercel reports (`x-real-ip`), with an IPv6 /64 counted as one. With `IP_HASH_SALT` set, it's hashed before it reaches a key or a log line; without it, keys and logs name the address, and the function warns once per cold start.
 - **`/api/features`** says what this deployment can serve, so the page hides the rest: `regenerate` (an OpenAI key and Upstash's settings, and not `off` in `site.yaml`; the same rule as `/api/regenerate`'s `regeneration_disabled` exit, plus Upstash) and `github` (not `off`). It reads no Redis and calls no GitHub, so a fork with neither still gets an answer. Vercel's edge keeps it for 5 minutes, and the page asks once per visit, giving up after 3 s. Until it answers, the GitHub panels show (as they will where they're served, so a deep link doesn't shift) and SUMMON doesn't (#189).
 - **`/api/limits`** reports the cooldown, so the page can count it down. `metering_available: false` means Redis is down. A 200 from it is not a health signal (#162).
-- **`/api/health`** answers 200 when what the deployment serves works: for SUMMON, the OpenAI key is set and Redis answers a ping; for the GitHub panels, when there's a `GITHUB_TOKEN`, GitHub accepts it and its quota isn't spent. Otherwise 503. A feature the deployment doesn't serve is skipped: one `site.yaml` turns off, or SUMMON in `auto` with neither its key nor Upstash set, as on a fork that hasn't added them (one without the other fails). It caches its answer for 30 s, and uptime monitors use it. The body reports `github_quota` as true or false, never the count, since the endpoint is public.
+- **`/api/health`** answers 200 when the deployment passes its feature checks and 503 when a required check fails. SUMMON requires an OpenAI key and a Redis ping. SUMMON in `auto` with neither setting is skipped, as is either feature when turned off in `site.yaml`.
+  - `checks.github_quota` reports whether GitHub's upstream core quota has room. It is `null` when GitHub is off or the upstream check gives no usable answer. With a configured token, any result other than `true` gives a 503. Tokenless GitHub access may use the shared unauthenticated quota.
+  - `checks.github_site_budget` reports whether the site's rolling GitHub window has room for one fresh call. A read-only Redis count excludes expired hits and preserves the window. A confirmed full window gives a 503, including deployments using unauthenticated GitHub. It is `null` when GitHub is off, Redis is unconfigured, or the read fails. An unknown local budget follows the GitHub proxy's fail-open policy. Cached panels may keep working after the budget fills.
+  - Both GitHub checks publish booleans or `null` and use no slots in the windows they measure. The function reuses the health result for 30 s.
 
 ## Decisions
 

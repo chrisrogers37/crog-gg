@@ -114,6 +114,21 @@ def check_and_consume(
     return keys[full - 1] if full else None
 
 
+def window_has_room(key: str, window_seconds: int, cap: int) -> bool | None:
+    """Read whether the window can admit one hit, or None if unknown."""
+    cutoff = int(time.time() * 1000) - window_seconds * 1000
+    try:
+        # Match the limiter's inclusive pruning cutoff without modifying its
+        # state. Count future scores too, just as consumption does.
+        count = redis_client.command("ZCOUNT", key, f"({cutoff}", "+inf")
+        if type(count) is not int or count < 0:
+            raise RuntimeError("ZCOUNT returned an invalid count")
+    except Exception as exc:
+        logger.warning("rate limit window check unavailable (key=%s, error=%s)", key, type(exc).__name__)
+        return None
+    return count < cap
+
+
 def get_cooldown_remaining(key: str, fail_open: bool = False) -> int:
     """Seconds left on a cooldown key, 0 if expired or missing.
 

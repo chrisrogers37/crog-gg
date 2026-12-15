@@ -18,7 +18,7 @@ import random
 import re
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 
 import httpx
 import openai
@@ -28,6 +28,9 @@ from flask_cors import CORS
 
 from api._lib import rate_limit, redis_client
 from api._lib.github_proxy import (
+    GH_GLOBAL_HOURLY_MAX,
+    GH_GLOBAL_KEY,
+    GH_GLOBAL_WINDOW,
     _cdn_cached,
     _fetch_public_repo,
     _guard_repo_request,
@@ -116,10 +119,8 @@ OPENAI_MODEL = os.environ.get("OPENAI_MODEL") or "gpt-5.6-luna"
 OPENAI_SAMPLING: dict = {"reasoning_effort": "low"}
 
 COOLDOWN_SECONDS = 30
-# The whole press's time budget (#195 M37). An attempt can spend the connect
-# limit twice (TCP, then TLS) on top of what it was given, so this leaves room
-# for that under vercel.json's maxDuration (60 s): the handler answers before
-# the platform cuts the function off.
+# One time budget from handler entry through the wait for every rewrite
+# (#195 M37), leaving room to reply before the platform's 60 s cutoff.
 REGEN_DEADLINE_SECONDS = 45
 REGEN_DAILY_MAX = 30
 REGEN_DAILY_WINDOW = 86400
@@ -174,6 +175,7 @@ FAILURE_UNRELATED_OBJECT = "unrelated_object"
 FAILURE_EMPTY_RESPONSE = "empty_response"
 # The section's worker raised something no other reason covers.
 FAILURE_UNEXPECTED = "unexpected"
+FAILURE_DEADLINE_EXCEEDED = "deadline_exceeded"
 # The rewrite is over MAX_SECTION_CHARS. The client would send it back as the
 # next press's input and get a 413 every time from then on (#194 M11).
 FAILURE_TOO_LONG = "too_long"
@@ -351,17 +353,20 @@ _RETRYABLE = (openai.APIConnectionError, openai.InternalServerError)
 _RETRY_MIN_SECONDS = 10.0
 
 
+class _RegenerationDeadlineExceeded(TimeoutError):
+    """The press has no time left for a section result."""
+
+
 def _create_within(section: str, deadline: float, **kwargs):
-    """``chat.completions.create`` for ``section``, finished by ``deadline`` (a
-    ``time.monotonic()`` value) (#195 M37). Each attempt may take what's left,
-    at most _OPENAI_CALL_SECONDS, and one that fails retryably gets a second
-    try while _RETRY_MIN_SECONDS or more remain.
+    """Start each attempt inside the press's deadline (#195 M37). Each
+    transport timeout is capped by the remaining time. A retryable failure
+    gets a second try while _RETRY_MIN_SECONDS or more remain.
     """
     for attempt in (1, 2):
         left = deadline - time.monotonic()
-        # Connecting keeps its own limit. A bare number would give every phase
-        # the whole budget, so one attempt could take twice what's left.
-        timeout = openai.Timeout(max(1.0, min(_OPENAI_CALL_SECONDS, left)), connect=_OPENAI_CONNECT_SECONDS)
+        if left <= 0:
+            raise _RegenerationDeadlineExceeded
+        timeout = openai.Timeout(min(_OPENAI_CALL_SECONDS, left), connect=min(_OPENAI_CONNECT_SECONDS, left))
         try:
             return openai_client.chat.completions.create(timeout=timeout, **kwargs)
         except _RETRYABLE as exc:
@@ -430,7 +435,11 @@ def _regenerate_section(
         new_content = getattr(getattr(choice, "message", None), "content", None)
         finish_reason = getattr(choice, "finish_reason", None)
         _log_usage(section, response.usage, finish_reason, started)
+        if time.monotonic() >= deadline:
+            raise _RegenerationDeadlineExceeded
     except openai.OpenAIError as e:
+        if time.monotonic() >= deadline:
+            raise _RegenerationDeadlineExceeded from e
         public, private = _describe_failure(e)
         if os.environ.get("VERCEL_ENV") == "preview":
             public = {**public, **private}
@@ -514,6 +523,8 @@ def _regenerate_section(
     if renamed := _lost_verbatim(content, parsed):
         logger.warning("regenerate.verbatim_lost section=%s lost=%s", section, ",".join(renamed))
 
+    if time.monotonic() >= deadline:
+        raise _RegenerationDeadlineExceeded
     return parsed, None
 
 
@@ -708,22 +719,30 @@ def regenerate_content():
     # Fan the model calls out so a multi-section rewrite costs one round trip of
     # wall clock rather than one per section. These are I/O-bound and the OpenAI
     # client is safe to share across threads.
-    with ThreadPoolExecutor(max_workers=len(sections)) as pool:
+    pool = ThreadPoolExecutor(max_workers=len(sections))
+    try:
         futures = {
             name: pool.submit(_regenerate_section, name, body, use_fantasy, register, visitor.tag, deadline)
             for name, body in sections.items()
         }
-        results = {}
-        for name, future in futures.items():
-            try:
-                results[name] = future.result()
-            except Exception as exc:
-                # One crashed section must not cost the others: the daily slots
-                # for every section are already spent, and an exception raised
-                # here would be an HTML 500 carrying none of the sections that
-                # worked. The exception text stays in the log, never the response.
-                logger.exception("regeneration crashed: section=%s", name)
-                results[name] = _fail(name, FAILURE_UNEXPECTED, error_type=type(exc).__name__)
+        done, _pending = wait(futures.values(), timeout=max(0, deadline - time.monotonic()))
+    finally:
+        # Cancel queued work and let the handler respond. Calls already in
+        # flight may finish after the reply, since threads cannot cancel them.
+        pool.shutdown(wait=False, cancel_futures=True)
+
+    results = {}
+    for name, future in futures.items():
+        try:
+            if future not in done:
+                raise _RegenerationDeadlineExceeded
+            results[name] = future.result()
+        except _RegenerationDeadlineExceeded:
+            results[name] = _fail(name, FAILURE_DEADLINE_EXCEEDED)
+        except Exception as exc:
+            # Keep the sections that worked. The exception text stays in the log.
+            logger.exception("regeneration crashed: section=%s", name)
+            results[name] = _fail(name, FAILURE_UNEXPECTED, error_type=type(exc).__name__)
 
     regenerated = {name: parsed for name, (parsed, _reason) in results.items() if parsed is not None}
     failed = sorted(name for name, (parsed, _reason) in results.items() if parsed is None)
@@ -820,9 +839,8 @@ def get_usage_info():
 
 
 # How long one health result is reused. A monitor polling every few minutes
-# still sees fresh data, and a flood of requests costs one Redis PING and one
-# GitHub call per instance every 30 s: the lock makes concurrent misses wait for
-# a single refresh instead of each running their own.
+# still sees fresh data, and the lock makes concurrent misses wait for a single
+# refresh per instance every 30 s instead of each running their own.
 HEALTH_CACHE_SECONDS = 30
 _health_cache: dict = {}
 _health_lock = threading.Lock()
@@ -856,7 +874,7 @@ def _github_core_remaining():
 
 
 def _run_health_checks():
-    """Run every check, the two network calls side by side, and stamp the result
+    """Run the applicable checks side by side and stamp the result
     with the time it finished, so a slow refresh still counts its full 30 s.
 
     A feature this deployment doesn't serve isn't a failure of it (#189 M21):
@@ -864,25 +882,35 @@ def _run_health_checks():
     Upstash is set, as on a fork that hasn't added them. One of the two
     without the other is a misconfiguration, and fails."""
     github_served = CONFIG.github_mode != "off"
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    redis_configured = redis_client.is_configured()
+    with ThreadPoolExecutor(max_workers=3) as pool:
         ping = pool.submit(_redis_ping)
         remaining = pool.submit(_github_core_remaining) if github_served else None
+        budget = (
+            pool.submit(rate_limit.window_has_room, GH_GLOBAL_KEY, GH_GLOBAL_WINDOW, GH_GLOBAL_HOURLY_MAX)
+            if github_served and redis_configured
+            else None
+        )
         left = remaining.result() if remaining else None
         checks = {
             "openai_key": openai_client is not None,
-            "redis_configured": redis_client.is_configured(),
+            "redis_configured": redis_configured,
             "redis_ping": ping.result(),
             "github_token": bool(GITHUB_TOKEN),
             # Whether any quota is left, not how much: the endpoint is public,
             # and the count would show anyone how close the token is to empty.
             "github_quota": None if left is None else left > 0,
+            "github_site_budget": budget.result() if budget is not None else None,
         }
     rewrite_expected = CONFIG.regenerate_mode == "on" or (
         CONFIG.regenerate_mode == "auto" and (checks["openai_key"] or checks["redis_configured"])
     )
-    ok = (not rewrite_expected or (checks["openai_key"] and checks["redis_ping"])) and (
-        not github_served or not checks["github_token"] or checks["github_quota"] is True
+    # An unknown site budget follows the proxy's fail-open behavior. A
+    # configured GitHub token still needs a healthy upstream quota response.
+    github_ok = not github_served or (
+        checks["github_site_budget"] is not False and (not checks["github_token"] or checks["github_quota"] is True)
     )
+    ok = (not rewrite_expected or (checks["openai_key"] and checks["redis_ping"])) and github_ok
     return time.monotonic(), {"ok": ok, "checks": checks}, 200 if ok else 503
 
 
@@ -895,13 +923,10 @@ def health():
     """Whether this deployment can serve its features, for an uptime monitor (#195).
 
     200 when what it serves works: for SUMMON, the OpenAI key is set and Redis
-    answers a PING; for the GitHub panels, the token (if one is set) still
-    works and has quota left. 503 otherwise. A feature it doesn't serve is
-    skipped (see _run_health_checks). The body
-    always lists every check, so a 503 says which one failed, and says whether
-    GitHub quota is left without saying how much. It never calls
-    OpenAI, which would spend money on every poll. /api/limits isn't a health
-    check either: it answers null on purpose during an outage.
+    answers a PING; for GitHub panels, the configured token works and has
+    quota left, and the local budget is not confirmed full. 503 otherwise.
+    The body always lists every check and reports budget availability without
+    exposing counts or spending slots. Health never calls OpenAI.
     """
     entry = _health_cache.get("entry")
     if not _is_fresh(entry):
