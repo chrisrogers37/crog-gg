@@ -6,7 +6,7 @@
 owner:
   name: Chris Rogers
   email: christophertrogers37@gmail.com
-  job_title: Data Platform Lead
+  job_title: Lead Engineer
   # A path in site/public/, for the Person schema.
   image: /profile-photo.jpg
   knows_about:
