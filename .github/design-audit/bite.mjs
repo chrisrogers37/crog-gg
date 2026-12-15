@@ -1,19 +1,10 @@
-// Checks that the branch's phone spec bites. The spec was run against main's checkout (playwright's JSON report is
-// <OUT>/bite.json); this reads it and holds each test to one rule, whatever the branch. A test is identified by its
-// outermost test.describe title and its title, across projects. The tests main's own phone spec has are listed in
-// <OUT>/bite-main-list.json, written before the branch's spec was copied over; the file is absent when main has no
-// phone spec, and then every test is new. The tests the branch adds are what test its change, so the spec bites when
-// at least one of them fails on main. One that passes there is listed, not failed: a branch may add a guard of what
-// main already does, or a probe of the browser, and the table shows a reviewer which tests catch the change and which
-// do not. The step fails when the branch adds tests and none of them fails on main, when the spec ran no tests, or when
-// the run failed to report. A test main already has is expected to pass there; one that fails is noted, and does not
-// fail the step. The table
-// (test, expected, observed, the assertion message) goes into <OUT>/report.md and <OUT>/report.json, and into the
-// step summary, whichever way the gate goes.
-import { appendFileSync } from "node:fs";
+// The branch's new tests should catch its change when run against main. Use
+// main's original test list to identify additions, and its run's retained JSON
+// plus assertion evidence to tell regressions from infrastructure problems.
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { attemptKey } from "./bite-assertions.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(process.env.OUT || join(HERE, "out"));
@@ -21,118 +12,139 @@ const OUT = resolve(process.env.OUT || join(HERE, "out"));
 const strip = (text) => String(text ?? "").replace(/\u001b\[[0-9;]*m/g, "");
 const oneLine = (text, length) => strip(text).split("\n").slice(0, 4).join(" ").replace(/\s+/g, " ").trim().slice(0, length);
 const cell = (text) => String(text ?? "").replace(/\|/g, "\\|");
-const identity = (group, title) => JSON.stringify([group, title]);
+const identity = ({ titles }) => JSON.stringify(titles);
 
-async function readJson(name) {
-  const text = await readFile(join(OUT, name), "utf8");
-  try {
-    return JSON.parse(text);
-  } catch {
-    // Anything printed before or after the report on stdout is not part of it.
-    return JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
-  }
-}
+const readJson = async (name) => JSON.parse(await readFile(join(OUT, name), "utf8"));
 
-/* Every test of every project, with the describe titles above it. */
 function collect(suite, describes, tests) {
-  for (const spec of suite.specs ?? []) {
-    for (const test of spec.tests ?? []) tests.push({ group: describes[0] ?? "", title: spec.title, project: test.projectName, test });
+  if (!suite || typeof suite.title !== "string" || !Array.isArray(suite.specs) || !Array.isArray(suite.suites ?? [])) {
+    throw new Error("invalid suite");
+  }
+  for (const spec of suite.specs) {
+    if (typeof spec?.title !== "string" || !Array.isArray(spec.tests) || spec.tests.length === 0) {
+      throw new Error("invalid test spec");
+    }
+    for (const test of spec.tests) {
+      if (typeof test?.projectName !== "string" || !Array.isArray(test.results)) throw new Error("invalid test");
+      tests.push({ group: describes.join(" › "), title: spec.title, project: test.projectName, titles: [...describes, spec.title], test });
+    }
   }
   for (const child of suite.suites ?? []) collect(child, [...describes, child.title], tests);
 }
 
-/* What happened to a test, by its last attempt. */
-function observe(test) {
-  const results = test.results ?? [];
-  const last = results[results.length - 1];
-  if (test.status === "skipped" || !last || last.status === "skipped") return "skipped";
-  return last.status === "passed" ? "passed" : "failed";
+async function readTests(name) {
+  const json = await readJson(name);
+  if (!Array.isArray(json?.errors) || !Array.isArray(json.suites)) throw new Error("invalid Playwright report");
+  if (json.errors.length > 0) {
+    throw new Error(`Playwright reported errors: ${json.errors.map((error) => oneLine(error.message ?? error, 300)).join(" / ")}`);
+  }
+  const tests = [];
+  for (const file of json.suites) collect(file, [], tests);
+  if (tests.length === 0) throw new Error("the report contains no tests");
+  return tests;
+}
+
+function observe({ test, titles, project }, assertions) {
+  const last = test.results.at(-1);
+  if (test.results.some((result) => result?.status === "timedOut")) return "timedOut";
+  if (test.results.some((result) => result?.status === "interrupted")) return "interrupted";
+  const assertion = (result) => assertions.has(attemptKey(titles, project, result.retry));
+  if (test.results.some((result) => result?.status === "failed" && !assertion(result))) return "run failure";
+  if (!last || last.status === "skipped") return "skipped";
+  if (last.status === "passed") return "passed";
+  if (last.status === "failed" && test.expectedStatus === "passed" && test.results.every(assertion)) return "assertion failed";
+  if (last.status === "failed" && test.expectedStatus === "failed") return "expected failure";
+  return "run failure";
 }
 
 function message(test) {
-  const results = test.results ?? [];
-  const failing = [...results].reverse().find((result) => result.status !== "passed" && result.status !== "skipped");
-  if (!failing) return "";
-  return oneLine(failing.error?.message ?? failing.errors?.[0]?.message ?? failing.status, 260);
-}
-
-/* The tests main's own phone spec has: none when main has no phone spec, which leaves no list. */
-async function mainTests() {
-  let json;
-  try {
-    json = await readJson("bite-main-list.json");
-  } catch (error) {
-    if (error?.code === "ENOENT") return new Set();
-    throw error;
-  }
-  const tests = [];
-  for (const file of json.suites ?? []) collect(file, [], tests);
-  return new Set(tests.map(({ group, title }) => identity(group, title)));
+  const failing = test.results.findLast((result) => result && !["passed", "skipped"].includes(result.status));
+  return failing ? oneLine(failing.error?.message ?? failing.errors?.[0]?.message ?? failing.status, 260) : "";
 }
 
 let report = {};
 try {
-  report = JSON.parse(await readFile(join(OUT, "report.json"), "utf8"));
-} catch {
-  // the audit step did not leave a report: this one starts it
+  report = await readJson("report.json");
+} catch (error) {
+  if (error?.code !== "ENOENT") throw error;
 }
 
 const rows = [];
 const problems = [];
-let runErrors = [];
 let inMain = new Set();
 try {
-  inMain = await mainTests();
+  const tests = await readTests("bite-main-list.json");
+  if (tests.some(({ test }) => test.results.length > 0)) throw new Error("expected a test list");
+  inMain = new Set(tests.map(identity));
 } catch (error) {
-  problems.push(`main's test list could not be read: ${oneLine(error, 200)}`);
+  problems.push(`main's phone spec list is unavailable or invalid: ${oneLine(error, 260)}`);
 }
+
+let assertions = new Set();
 try {
-  const json = await readJson("bite.json");
-  runErrors = (json.errors ?? []).map((error) => oneLine(error.message ?? error, 300));
-  const tests = [];
-  for (const file of json.suites ?? []) collect(file, [], tests);
-  for (const { group, title, project, test } of tests) {
-    const isNew = !inMain.has(identity(group, title));
-    const observed = observe(test);
-    let verdict;
-    if (isNew) {
-      verdict = observed === "failed" ? "ok: catches the change" : observed === "passed" ? "passed on main (listed)" : "skipped, not checked";
-    } else {
-      verdict = observed === "passed" ? "ok" : observed === "failed" ? "failed, expected to pass (noted)" : "skipped";
-    }
-    rows.push({ group, title, project, expected: isNew ? "fail" : "pass", observed, verdict, message: observed === "failed" ? message(test) : "" });
+  const attempts = await readJson("bite-assertions.json");
+  if (!Array.isArray(attempts) || attempts.some((key) => typeof key !== "string")) {
+    throw new Error("invalid assertion evidence");
   }
-  if (tests.length === 0) problems.push("the spec ran no tests");
-  const added = rows.filter((row) => row.expected === "fail");
-  if (added.length > 0 && !added.some((row) => row.observed === "failed")) problems.push(`none of the ${added.length} tests the branch adds failed on main`);
+  assertions = new Set(attempts);
 } catch (error) {
-  problems.push(`the spec's report could not be read: ${oneLine(error, 200)}`);
+  problems.push(`assertion evidence is unavailable or invalid: ${oneLine(error, 220)}`);
 }
-if (runErrors.length > 0) problems.push(`the run reported errors: ${runErrors.join(" / ")}`);
+
+try {
+  const tests = await readTests("bite.json");
+  for (const entry of tests) {
+    const { group, title, project, test } = entry;
+    const isNew = !inMain.has(identity(entry));
+    const observed = observe(entry, assertions);
+    let verdict = observed;
+    if (observed === "assertion failed") verdict = isNew ? "catches the change" : "failed, expected to pass";
+    if (observed === "passed") verdict = isNew ? "passed on main" : "ok";
+    rows.push({ group, title, project, expected: isNew ? "fail" : "pass", observed, verdict, message: message(test) });
+  }
+} catch (error) {
+  problems.push(`the branch's phone spec run report is unavailable or invalid: ${oneLine(error, 260)}`);
+}
+
+const newRows = rows.filter((row) => row.expected === "fail");
+const bitten = newRows.filter((row) => row.observed === "assertion failed").length;
+if (!rows.some((row) => ["passed", "assertion failed", "expected failure"].includes(row.observed))) {
+  problems.push("the spec executed no cases to completion");
+}
+if (rows.some((row) => ["timedOut", "interrupted", "run failure"].includes(row.observed))) {
+  problems.push("the run had timeouts, interruptions, or failures outside test assertions");
+}
+if (newRows.length > 0 && bitten === 0) {
+  problems.push(`none of the ${newRows.length} tests the branch adds failed a test-body assertion on main`);
+}
 
 const pass = problems.length === 0;
-const counts = Object.fromEntries(["passed", "failed", "skipped"].map((state) => [state, rows.filter((row) => row.observed === state).length]));
-const newRows = rows.filter((row) => row.expected === "fail");
-const bitten = newRows.filter((row) => row.observed === "failed").length;
+const counts = Object.fromEntries(
+  ["passed", "assertion failed", "expected failure", "skipped", "timedOut", "interrupted", "run failure"]
+    .map((state) => [state, rows.filter((row) => row.observed === state).length]),
+);
 const lines = [
   "",
-  "## Prove the spec bites (the phone spec run against main)",
+  "## Phone spec run against main",
   "",
-  `${rows.length} tests across ${new Set(rows.map((row) => row.project)).size} projects: ${counts.passed} passed, ${counts.failed} failed, ${counts.skipped} skipped.`,
-  "Expectation: the tests the branch adds catch its change, so at least one fails on main, and any that pass there are listed; a test main already has is expected to pass there.",
-  `Gate (the branch adds tests and none fails on main, the spec ran no tests, or the run failed to report): ${pass ? "PASS" : "FAIL"}.`,
+  `${rows.length} tests across ${new Set(rows.map((row) => row.project)).size} projects: ${Object.entries(counts).map(([state, count]) => `${count} ${state}`).join(", ")}.`,
+  `Gate: ${pass ? "PASS" : "FAIL"}. ${bitten} of ${newRows.length} new cases failed a test-body assertion on main.`,
   ...problems.map((problem) => `- ${problem}`),
   "",
-  "| group | test | project | expected on main | observed | verdict | assertion message |",
+  "| group | test | project | expected on main | observed | verdict | message |",
   "|---|---|---|---|---|---|---|",
   ...rows.map((row) => `| ${cell(row.group)} | ${cell(row.title)} | ${cell(row.project)} | ${row.expected} | ${row.observed} | ${row.verdict} | ${cell(row.message)} |`),
   "",
 ];
 
 report.bite = { counts, rows, problems, pass };
-report.gates = [...(report.gates ?? []), { name: "the spec fails on main where it must", pass, detail: pass ? `${bitten} of ${newRows.length} tests the branch adds failed on main` : problems.join("; ") }];
+report.gates = [...(report.gates ?? []), {
+  name: "the phone spec catches the branch's change",
+  pass,
+  detail: pass ? `${bitten} of ${newRows.length} new cases failed a test-body assertion on main` : problems.join(" / "),
+}];
 await writeFile(join(OUT, "report.json"), JSON.stringify(report, null, 2));
 await appendFile(join(OUT, "report.md"), lines.join("\n"));
-if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n"));
+if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, lines.join("\n"));
 console.log(lines.join("\n"));
 process.exitCode = pass ? 0 : 1;
