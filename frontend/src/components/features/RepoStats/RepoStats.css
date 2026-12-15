@@ -7,13 +7,13 @@
   animation: pulse 2s infinite;
 }
 
-/* Reveal the content immediately when loading ends, even with reduced motion. */
+/* Keep descendants visible to CSS so keyboard focus works as soon as they appear. */
 .repo-stats-content {
   transition-property: none;
 }
 
 .repo-stats.loading > .repo-stats-content {
-  visibility: hidden;
+  opacity: 0;
 }
 
 /* Stats grid */
