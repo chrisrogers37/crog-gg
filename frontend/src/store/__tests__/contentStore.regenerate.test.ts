@@ -460,11 +460,8 @@ describe("hasModifiedContent reflects what was applied", () => {
     expect(s.regenerationMessage).not.toBeNull(); // and the refusal is surfaced
   });
 
-  it.each([
-    ["an echoed bio", BIO],
-    ["a location-only rewrite", { ...BIO, location: "Somewhere else" }],
-  ])("keeps the current bio and gives feedback for %s", async (_name, about) => {
-    respondWith({ success: true, content: { about } });
+  it("keeps the current bio and gives feedback for an echo", async () => {
+    respondWith({ success: true, content: { about: BIO } });
 
     await useContentStore.getState().regenerateContent(false);
 
@@ -474,30 +471,77 @@ describe("hasModifiedContent reflects what was applied", () => {
     expect(current.regenerationMessage).toMatch(/unchanged/);
   });
 
-  it.each(["new location", "another location"])(
-    "keeps the earlier undo and authored invitation when the next reply names %s",
-    async (location) => {
-      respondWith({
-        success: true,
-        content: { about: { about_text: "rewritten", location: "new location", regenerate_invitation: "made up" } },
-      });
-      await useContentStore.getState().regenerateContent(false);
-      const rewritten = useContentStore.getState().bio;
-      expect(rewritten).toEqual({ ...BIO, about_text: "rewritten", location: "new location" });
+  const formattedBio = {
+    ...BIO,
+    display_name: "Example Writer",
+    tagline: "a short headline\nand a longer line of text",
+    about_text: "first line\nsecond line\n\nlast paragraph",
+    location: "Old Town",
+  };
 
-      respondWith({ success: true, content: { about: { ...rewritten, location } } });
-      await useContentStore.getState().regenerateContent(false);
-      expect(useContentStore.getState().bio).toBe(rewritten);
-      expect(useContentStore.getState().hasModifiedContent).toBe(true);
+  it("ignores whitespace that collapses in the hero, About and Contact", async () => {
+    useContentStore.setState({ bio: formattedBio, originalBio: formattedBio });
+    respondWith({
+      success: true,
+      content: {
+        about: {
+          display_name: " Example  Writer ",
+          tagline: "a   short headline\nand a longer line\nof text",
+          about_text: "first  line \n second\tline\n\n\nlast  paragraph",
+          location: "Old\t Town",
+        },
+      },
+    });
 
-      useContentStore.getState().resetContent();
-      expect(useContentStore.getState().bio).toBe(BIO);
-      expect(useContentStore.getState().regenerationMessage).toBeNull();
-      expect(useContentStore.getState().hasModifiedContent).toBe(false);
-    },
-  );
+    await useContentStore.getState().regenerateContent(false);
 
-  it("requires undo only while the accepted bio differs from the original", async () => {
+    const current = useContentStore.getState();
+    expect(current.bio).toBe(formattedBio);
+    expect(current.hasModifiedContent).toBe(false);
+    expect(current.regenerationMessage).toMatch(/unchanged/);
+  });
+
+  it.each([
+    ["the hero headline break", { tagline: "a short\nheadline and a longer line of text" }],
+    ["an About line break", { about_text: "first line second line\n\nlast paragraph" }],
+    ["an About paragraph break", { about_text: "first line\nsecond line\nlast paragraph" }],
+    ["a nonbreaking space", { location: "Old\u00a0Town" }],
+  ])("applies a change to %s", async (_label, about) => {
+    useContentStore.setState({ bio: formattedBio, originalBio: formattedBio });
+    respondWith({ success: true, content: { about } });
+
+    await useContentStore.getState().regenerateContent(false);
+
+    const current = useContentStore.getState();
+    expect(current.bio).toEqual({ ...formattedBio, ...about });
+    expect(current.hasModifiedContent).toBe(true);
+    expect(current.regenerationMessage).toBeNull();
+  });
+
+  it("keeps the earlier undo and authored invitation through a later echo", async () => {
+    respondWith({
+      success: true,
+      content: {
+        about: { about_text: "rewritten", location: "new location", regenerate_invitation: "made up" },
+      },
+    });
+    await useContentStore.getState().regenerateContent(false);
+    const rewritten = useContentStore.getState().bio;
+    expect(rewritten).toEqual({ ...BIO, about_text: "rewritten", location: "new location" });
+
+    respondWith({ success: true, content: { about: rewritten } });
+    await useContentStore.getState().regenerateContent(false);
+    expect(useContentStore.getState().bio).toBe(rewritten);
+    expect(useContentStore.getState().hasModifiedContent).toBe(true);
+    expect(useContentStore.getState().regenerationMessage).toMatch(/unchanged/);
+
+    useContentStore.getState().resetContent();
+    expect(useContentStore.getState().bio).toBe(BIO);
+    expect(useContentStore.getState().regenerationMessage).toBeNull();
+    expect(useContentStore.getState().hasModifiedContent).toBe(false);
+  });
+
+  it("drops undo after restoring About and then returning only Contact to its original", async () => {
     respondWith({ success: true, content: { about: { about_text: "rewritten", location: "new location" } } });
     await useContentStore.getState().regenerateContent(false);
 
@@ -505,15 +549,12 @@ describe("hasModifiedContent reflects what was applied", () => {
     await useContentStore.getState().regenerateContent(false);
     expect(useContentStore.getState().bio?.location).toBe("new location");
     expect(useContentStore.getState().hasModifiedContent).toBe(true);
-    useContentStore.getState().resetContent();
 
-    respondWith({ success: true, content: { about: { about_text: "rewritten" } } });
+    respondWith({ success: true, content: { about: { location: `  ${BIO.location}  ` } } });
     await useContentStore.getState().regenerateContent(false);
-    respondWith({ success: true, content: { about: BIO } });
-    await useContentStore.getState().regenerateContent(false);
-
-    expect(useContentStore.getState().bio).toEqual(BIO);
+    expect(useContentStore.getState().bio?.location?.trim()).toBe(BIO.location);
     expect(useContentStore.getState().hasModifiedContent).toBe(false);
+    expect(useContentStore.getState().regenerationMessage).toBeNull();
   });
 
   it("becomes true when a section is actually applied", async () => {

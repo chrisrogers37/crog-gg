@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from "react";
 import { Link } from "react-router";
 import site from "virtual:site-config";
 import type { SectionId } from "../../config/schema";
+import { splitTagline } from "../../content/bioPresentation";
 import { useRegenerateOn, useRegeneration, useScrollToHash } from "../../hooks";
 import {
   useBio,
@@ -140,8 +141,7 @@ function HomeContent() {
     return <HomeSkeleton />;
   }
 
-  // The tagline's first line is the headline; the rest reads under it.
-  const [headline, ...rest] = (bio.tagline ?? "").trim().split("\n");
+  const { headline, subheading } = splitTagline(bio.tagline);
 
   // One renderer per section id site.yaml can name, so an id with no
   // component fails the type check rather than rendering nothing.
@@ -186,7 +186,7 @@ function HomeContent() {
               <h1 id="home-heading" className="page-headline">
                 {headline}
               </h1>
-              {rest.length > 0 && <p className="page-sub">{rest.join(" ")}</p>}
+              {subheading && <p className="page-sub">{subheading}</p>}
             </>
           ) : (
             <h1 id="home-heading" className="page-headline">

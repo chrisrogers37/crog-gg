@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
 import site from "virtual:site-config";
+import { renderedBioChanged } from "../content/bioPresentation";
 import { BioData, Project } from "../types";
 import { TimelineData } from "../types/Timeline";
 import type { ShowcaseImage } from "../types/Showcase";
@@ -157,12 +158,6 @@ const mergeBio = (prior: BioData, incoming: unknown): BioData | undefined => {
   }
   return usable ? merged : undefined;
 };
-
-/** A rewrite must change the hero or About before any of it is applied. */
-const primaryBioChanged = (prior: BioData, next: BioData) =>
-  prior.display_name !== next.display_name ||
-  prior.tagline?.trim() !== next.tagline?.trim() ||
-  prior.about_text.trim() !== next.about_text.trim();
 
 // ===========================================
 // STORE IMPLEMENTATION
@@ -359,12 +354,11 @@ export const useContentStore = create<ContentStore>()(
           }
 
           const about = mergeBio(bio, result.content?.about);
-          if (about && primaryBioChanged(bio, about)) {
+          if (about && renderedBioChanged(bio, about)) {
             const original = current.originalBio ?? bio;
             set({
               bio: about,
-              hasModifiedContent:
-                primaryBioChanged(original, about) || original.location !== about.location,
+              hasModifiedContent: renderedBioChanged(original, about),
               isRegenerating: false,
               ...cooldown,
             });
@@ -374,7 +368,7 @@ export const useContentStore = create<ContentStore>()(
           set({
             isRegenerating: false,
             regenerationMessage: about
-              ? "the rewrite left the intro and about text unchanged."
+              ? "the rewrite left the bio unchanged."
               : "that one didn't come through. press it again.",
             ...cooldown,
           });

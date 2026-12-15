@@ -28,7 +28,7 @@ Every content file is held to a shape (`frontend/src/config/contentSchema.ts`, #
 - **`regenerate_invitation`** (optional): the line beside the regenerate button. Name the button using `regenerate.labels.button`. If a fork mentions the button in `about_text`, move that sentence here and keep the rest of the sign-off in `about_text`. The invitation appears only with the button and stays as authored through rewrites and reset.
 - **`location`** (optional): the contact section. It and `tagline` (optional) show only when set.
 - The email address and the links are in `site/site.yaml` (#188), not here.
-- SUMMON NEW LORE applies a rewrite when it changes the name, tagline or About text. A reply that changes only the location leaves the bio and any earlier undo in place. DISPEL restores the original bio when the displayed bio differs from it.
+- SUMMON NEW LORE applies a rewrite when it changes the name, tagline, About text or contact location as displayed. Extra spaces that the browser collapses leave the bio and any earlier undo in place. DISPEL restores the original bio when the displayed bio differs from it.
 - Retry on a failed home page bio fetches only `bio.yaml`. Each section keeps the result of its latest request.
 
 ## timeline.yaml

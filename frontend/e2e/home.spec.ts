@@ -287,6 +287,48 @@ test("preserves the invitation when regenerating and resetting About", async ({ 
   await checkInvitation();
 });
 
+test("a contact-only rewrite can be undone or restored by another rewrite", async ({ page }) => {
+  test.skip(!SUMMON, "site.yaml turns SUMMON off");
+  test.skip(!bio.location, "the bio has no contact location to rewrite");
+  const rewrittenLocation = `${bio.location} by moonlight`;
+  const rewrittenAbout = "The rewritten About.";
+  const replies = [
+    { location: rewrittenLocation },
+    { location: rewrittenLocation, about_text: rewrittenAbout },
+    { about_text: bio.about_text },
+    { location: bio.location },
+  ];
+  await page.route("**/api/limits", (route) => route.fulfill({ json: { cooldown_remaining: 0 } }));
+  await page.route("**/api/regenerate", (route) =>
+    route.fulfill({ json: { success: true, content: { about: replies.shift() } } }),
+  );
+
+  await page.goto("/");
+  const location = page.locator("#contact > .page-note");
+  const summon = page.locator("#about .generate-btn");
+  const reset = page.locator("#about .reset-btn");
+  const about = page.locator("#about .about-text");
+  const originalParagraphs = bio.about_text.trim().split(/\n\s*\n/);
+
+  await summon.click();
+  await expect(location).toHaveText(rewrittenLocation);
+  await expect(about.locator("p")).toHaveText(originalParagraphs);
+  await reset.click();
+  await expect(location).toHaveText(bio.location!);
+
+  await summon.click();
+  await expect(about).toHaveText(rewrittenAbout);
+  await expect(location).toHaveText(rewrittenLocation);
+  await summon.click();
+  await expect(about.locator("p")).toHaveText(originalParagraphs);
+  await expect(location).toHaveText(rewrittenLocation);
+  await expect(reset).toBeVisible();
+
+  await summon.click();
+  await expect(location).toHaveText(bio.location!);
+  await expect(reset).toHaveCount(0);
+});
+
 test.describe("One file that won't load (#190 M23)", () => {
   test("a timeline that won't load leaves the page up, and the journey names it", async ({ page }) => {
     test.skip(!SECTIONS.some(({ id }) => id === "journey"), "the site shows no journey");

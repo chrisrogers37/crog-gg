@@ -11,7 +11,7 @@ Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepac
 ### Changed
 
 - About opens with music and travel and leaves the job history to Journey.
-- About shows its SUMMON invitation alongside the button. An unchanged rewrite gives feedback and preserves any earlier undo. Cooldown reads use the latest check or a newer SUMMON reply.
+- About shows its SUMMON invitation alongside the button. SUMMON offers undo for changes to the displayed bio, including the contact location. A reply with the same displayed text gives feedback and preserves any earlier undo. Cooldown reads use the latest check or a newer SUMMON reply.
 - Retrying a failed bio reloads only the bio. Older replies can no longer overwrite newer section data.
 - The data platform lead role at Artemis ends in October 2026. The home page's Person schema lists Lead Engineer as the current title.
 
