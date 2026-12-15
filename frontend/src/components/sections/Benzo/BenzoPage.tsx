@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { Project } from "../../../types";
 import { benzo } from "../../../content/benzo";
 import { EXTERNAL } from "../../../content/links";
-import { githubRepo, githubUrl, projectVisitUrl } from "../../../utils/projectLinks";
+import { projectSourceRepo, githubUrl, projectVisitUrl } from "../../../utils/projectLinks";
 import { OwnPageLoadingHero } from "../../common/OwnPageLoadingHero";
 import { PillMark } from "../../common/ProjectMark";
 import "../../../styles/ownPage.css";
@@ -17,7 +17,7 @@ export function BenzoLoadingHero({ children }: { children: ReactNode }) {
 }
 
 export function BenzoPage({ project }: { project: Project }) {
-  const repo = githubRepo(project);
+  const repo = projectSourceRepo(project);
   const source = repo ? githubUrl(repo) : undefined;
   const website = projectVisitUrl(project);
   const install = website ? new URL("#before-install", website).href : undefined;

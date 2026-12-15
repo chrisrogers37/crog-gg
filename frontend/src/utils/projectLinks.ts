@@ -18,6 +18,10 @@ export const githubRepo = (
   return match ? { owner: match[1], name: match[2] } : null;
 };
 
+/** The repo for direct source and release links on a dedicated project page. */
+export const projectSourceRepo = (project: Pick<Project, "url" | "demo" | "github">) =>
+  githubRepo({ github: project.github, url: projectVisitUrl(project) });
+
 /** A repo's address on GitHub, the one place the site builds it. */
 export const githubUrl = ({ owner, name }: { owner: string; name: string }): string =>
   `https://github.com/${owner}/${name}`;

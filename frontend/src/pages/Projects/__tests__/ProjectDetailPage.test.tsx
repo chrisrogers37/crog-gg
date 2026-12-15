@@ -143,12 +143,14 @@ describe("ProjectDetailPage's Go Back", () => {
  * shows no GitHub panels, so this holds it to that.
  */
 describe("A project with a page of its own", () => {
-  it("uses Benzo's configured destinations without loading generic repository panels", () => {
+  it.each(["github", "demo"] as const)("uses Benzo's destinations with a repo in %s", (field) => {
+    const repo = `https://github.com/${OWNER}/sleep-tool`;
+    const website = field === "demo" ? repo : "https://product.example/";
     const project = makeProject({
       id: "benzo",
       title: "Benzo",
-      url: "https://product.example/",
-      github: `https://github.com/${OWNER}/sleep-tool`,
+      url: field === "demo" ? undefined : website,
+      [field]: repo,
     });
     useContentStore.setState({
       projects: [project],
@@ -160,19 +162,19 @@ describe("A project with a page of its own", () => {
     renderAt(["/projects/benzo"]);
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(project.title);
-    expect(screen.getByRole("link", { name: "visit Benzo" })).toHaveAttribute("href", project.url);
-    expect(screen.getByRole("link", { name: "get the Mac app" })).toHaveAttribute("href", `${project.github}/releases`);
-    expect(screen.getByRole("link", { name: "installation & current limits" })).toHaveAttribute("href", `${project.url}#before-install`);
-    expect(screen.getByRole("link", { name: "source on GitHub" })).toHaveAttribute("href", project.github);
-    expect(screen.getByRole("link", { name: "report an issue" })).toHaveAttribute("href", `${project.github}/issues`);
+    expect(screen.getByRole("link", { name: "visit Benzo" })).toHaveAttribute("href", website);
+    expect(screen.getByRole("link", { name: "get the Mac app" })).toHaveAttribute("href", `${repo}/releases`);
+    expect(screen.getByRole("link", { name: "installation & current limits" })).toHaveAttribute("href", `${website}#before-install`);
+    expect(screen.getByRole("link", { name: "source on GitHub" })).toHaveAttribute("href", repo);
+    expect(screen.getByRole("link", { name: "report an issue" })).toHaveAttribute("href", `${repo}/issues`);
     expect(screen.queryByRole("heading", { name: /^(repository|readme)$/i })).toBeNull();
     expect(getRepository).not.toHaveBeenCalled();
     expect(getReadme).not.toHaveBeenCalled();
   });
 
-  it("links Groundskeeper's repo, its guides and its latest release from the project file", () => {
+  it.each(["url", "demo"] as const)("links Groundskeeper's repo, guides and latest release from %s", (field) => {
     const repo = `https://github.com/${OWNER}/agent-care`;
-    const project = makeProject({ id: "groundskeeper", title: "Groundskeeper", url: repo, github: undefined });
+    const project = makeProject({ id: "groundskeeper", title: "Groundskeeper", url: undefined, [field]: repo });
     useContentStore.setState({
       projects: [project],
       loads: { ...INITIAL.loads, projects: "ready" },
