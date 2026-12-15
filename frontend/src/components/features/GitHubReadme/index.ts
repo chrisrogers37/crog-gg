@@ -1,1 +1,1 @@
-export { GitHubReadme, type ReadmeSettled } from "./GitHubReadme";
+export { GitHubReadme, type ReadmeChangeHandler } from "./GitHubReadme";

@@ -8,18 +8,20 @@ import "./GitHubReadme.css";
 
 const ReadmeArticle = lazy(() => import("./ReadmeArticle"));
 
-export type ReadmeSettled = (
-  disclosure: HTMLDetailsElement | null,
-  requestArticle?: () => void,
-) => void;
+export type ReadmeChange =
+  | { kind: "unavailable" }
+  | { kind: "pending"; disclosure: HTMLDetailsElement; requestArticle: () => void }
+  | { kind: "ready" | "failed"; disclosure: HTMLDetailsElement }
+  | { kind: "collapse"; disclosure: HTMLDetailsElement };
+
+export type ReadmeChangeHandler = (change: ReadmeChange) => void;
 
 type GitHubReadmeProps = {
   owner: string;
   repoName: string;
   className?: string;
   onMissing?: () => void;
-  // Once the API reply is in the DOM, and again when a requested article settles.
-  onSettled?: ReadmeSettled;
+  onChange?: ReadmeChangeHandler;
 };
 
 export function GitHubReadme(props: GitHubReadmeProps) {
@@ -32,7 +34,7 @@ function ReadmeDisclosure({
   repoName,
   className = "",
   onMissing,
-  onSettled,
+  onChange,
 }: GitHubReadmeProps) {
   const disclosure = useRef<HTMLDetailsElement>(null);
   const [readme, setReadme] = useState<Readme | null>(null);
@@ -40,9 +42,10 @@ function ReadmeDisclosure({
   const [error, setError] = useState<string | null>(null);
 
   const [articleRequested, setArticleRequested] = useState(false);
-  const [articleReady, setArticleReady] = useState(false);
+  const [articleStatus, setArticleStatus] = useState<"pending" | "ready" | "failed">("pending");
   const requestArticle = useCallback(() => setArticleRequested(true), []);
-  const markArticleReady = useCallback(() => setArticleReady(true), []);
+  const markArticleReady = useCallback(() => setArticleStatus("ready"), []);
+  const markArticleFailed = () => setArticleStatus("failed");
 
   useEffect(() => {
     let ignore = false;
@@ -77,9 +80,11 @@ function ReadmeDisclosure({
 
   useEffect(() => {
     if (isLoading) return;
-    if (disclosure.current && !articleReady) onSettled?.(disclosure.current, requestArticle);
-    else onSettled?.(disclosure.current);
-  }, [isLoading, onSettled, articleReady, requestArticle]);
+    const element = disclosure.current;
+    if (!element) onChange?.({ kind: "unavailable" });
+    else if (articleStatus === "pending") onChange?.({ kind: "pending", disclosure: element, requestArticle });
+    else onChange?.({ kind: articleStatus, disclosure: element });
+  }, [isLoading, onChange, articleStatus, requestArticle]);
 
   if (isLoading) return <ReadmeLoading className={className} />;
 
@@ -110,11 +115,19 @@ function ReadmeDisclosure({
         className="readme-disclosure"
         onToggle={(event) => { if (event.currentTarget.open) requestArticle(); }}
       >
-        <summary>read full README</summary>
+        <summary
+          onClick={(event) => {
+            // Pointer and keyboard activation both click the summary before its native toggle.
+            const element = disclosure.current;
+            if (!event.defaultPrevented && element?.open) onChange?.({ kind: "collapse", disclosure: element });
+          }}
+        >
+          read full README
+        </summary>
         {articleRequested && (
           <ErrorBoundary
             compact
-            onError={markArticleReady}
+            onError={markArticleFailed}
             fallback={() => <p className="readme-status">Unable to display README. Use the GitHub link below.</p>}
           >
             <Suspense fallback={<p className="readme-status" role="status">Loading README…</p>}>

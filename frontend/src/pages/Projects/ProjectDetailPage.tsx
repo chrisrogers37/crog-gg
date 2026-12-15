@@ -10,7 +10,7 @@ import { SEO } from "../../components/SEO";
 import { projectBreadcrumbs, projectMeta } from "../../seo";
 import { ProjectDemo } from "../../components/features/ProjectDemo";
 import { RepoStats } from "../../components/features/RepoStats";
-import { GitHubReadme, type ReadmeSettled } from "../../components/features/GitHubReadme";
+import { GitHubReadme, type ReadmeChangeHandler } from "../../components/features/GitHubReadme";
 import { EXTERNAL } from "../../content/links";
 import { hasOwnPage } from "../../content/ownPages";
 import { PROJECT_PAGE_LOADING, PROJECT_PAGES } from "../../content/projectPages";
@@ -25,21 +25,21 @@ import "./ProjectDetailPage.css";
  * The README's section, left out once the reply says the repo has none. Keyed
  * by repo where it's used, so another project's page starts afresh.
  */
-function ReadmeSection({ owner, name, onSettled }: {
+function ReadmeSection({ owner, name, onChange }: {
   owner: string;
   name: string;
-  onSettled: ReadmeSettled;
+  onChange: ReadmeChangeHandler;
 }) {
   const [missing, setMissing] = useState(false);
   const onMissing = useCallback(() => setMissing(true), []);
   useEffect(() => {
-    if (missing) onSettled(null);
-  }, [missing, onSettled]);
+    if (missing) onChange({ kind: "unavailable" });
+  }, [missing, onChange]);
   if (missing) return null;
   return (
     <PageSection id="readme" heading="readme">
       <ErrorBoundary compact>
-        <GitHubReadme owner={owner} repoName={name} onMissing={onMissing} onSettled={onSettled} />
+        <GitHubReadme owner={owner} repoName={name} onMissing={onMissing} onChange={onChange} />
       </ErrorBoundary>
     </PageSection>
   );
@@ -87,10 +87,10 @@ function ProjectDetailSkeleton({ slug }: { slug?: string }) {
  * to go, then its repo's figures, what it's built with, its live demo and its
  * README, each where it has one.
  */
-function StandardProject({ project, repo, onReadmeSettled }: {
+function StandardProject({ project, repo, onReadmeChange }: {
   project: Project;
   repo: ReturnType<typeof githubRepo>;
-  onReadmeSettled: ReadmeSettled;
+  onReadmeChange: ReadmeChangeHandler;
 }) {
   const liveDemo = hasLiveDemo(project);
   // "#" is the loader's stand-in for no url, demo or repo.
@@ -158,7 +158,7 @@ function StandardProject({ project, repo, onReadmeSettled }: {
       )}
 
       {repo && (
-        <ReadmeSection key={`${repo.owner}/${repo.name}`} owner={repo.owner} name={repo.name} onSettled={onReadmeSettled} />
+        <ReadmeSection key={`${repo.owner}/${repo.name}`} owner={repo.owner} name={repo.name} onChange={onReadmeChange} />
       )}
     </>
   );
@@ -182,7 +182,7 @@ export function ProjectDetailPage() {
   const repo = project && !OwnPage ? githubRepo(project) : null;
   const githubOn = useGithubOn(repo?.owner);
   const servedRepo = githubOn ? repo : null;
-  const onReadmeSettled = useReadmeFragment(project ? Boolean(servedRepo) : undefined);
+  const onReadmeChange = useReadmeFragment(project ? Boolean(servedRepo) : undefined);
   // Ordinary section links land once the project is in. The README handles
   // its own fragments once its disclosure can open.
   useScrollToHash(project !== undefined, servedRepo ? ownsReadmeFragment : undefined);
@@ -227,7 +227,7 @@ export function ProjectDetailPage() {
         {OwnPage ? (
           <OwnPage project={project} />
         ) : (
-          <StandardProject project={project} repo={servedRepo} onReadmeSettled={onReadmeSettled} />
+          <StandardProject project={project} repo={servedRepo} onReadmeChange={onReadmeChange} />
         )}
 
         <div className="page-links project-footer">

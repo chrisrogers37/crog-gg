@@ -258,6 +258,52 @@ test("opens a direct link to a locally rendered footnote", async ({ page }) => {
   await expect(page.locator("#user-content-fn-details")).toBeInViewport();
 });
 
+const readmeRenderer = "**/GitHubReadme/ReadmeArticle.tsx*";
+
+for (const activation of ["click", "Enter"] as const) {
+  test(`keeps an explicit README collapse by ${activation} while the renderer loads`, async ({ page }) => {
+    test.skip(site.features?.github === "off", "This site hides GitHub panels");
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    await page.route(readmeRenderer, async (route) => {
+      await pending;
+      await route.continue();
+    });
+
+    try {
+      await page.goto("/projects/foxtrot#readme", { waitUntil: "domcontentloaded" });
+      const summary = page.locator("#readme summary");
+      const activate = () => activation === "click" ? summary.click() : summary.press("Enter");
+      await expect(summary).toBeVisible();
+      await activate();
+      await expect(page.getByText("Loading README…")).toBeVisible();
+      await activate();
+      await expect(disclosure(page)).toHaveJSProperty("open", false);
+      await settle(page);
+      const scrollY = await page.evaluate(() => window.scrollY);
+      release();
+      await expect(page.locator("#readme article")).toBeAttached();
+      await settle(page);
+      await expect(disclosure(page)).toHaveJSProperty("open", false);
+      expect(await page.evaluate(() => window.scrollY)).toBeCloseTo(scrollY, 0);
+      await expect(page).toHaveURL(/#readme$/);
+    } finally {
+      release();
+    }
+  });
+}
+
+test("lands on the GitHub fallback when a direct footnote's renderer fails", async ({ page }) => {
+  test.skip(site.features?.github === "off", "This site hides GitHub panels");
+  await page.route(readmeRenderer, (route) => route.abort());
+  await page.goto("/projects/foxtrot#user-content-fn-details");
+  await expect(disclosure(page)).toHaveJSProperty("open", true);
+  await expect(page.getByText("Unable to display README.", { exact: false })).toBeInViewport();
+  const source = page.getByRole("link", { name: "read on GitHub" });
+  await expect(source).toBeInViewport();
+  await expect(source).toHaveAttribute("href", answer.html_url);
+});
+
 for (const departure of ["keyboard", "scrollbar", "fragment"] as const) {
   test(`drops a pending README reposition after a ${departure} change`, async ({ page }) => {
     test.skip(site.features?.github === "off", "This site hides GitHub panels");

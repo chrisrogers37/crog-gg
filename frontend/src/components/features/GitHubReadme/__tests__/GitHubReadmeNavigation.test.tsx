@@ -21,13 +21,15 @@ it.each(["missing", "failed"] as const)("keeps the current README when the previ
       downloadUrl: "https://raw.githubusercontent.com/example/current/main/README.md",
     });
   const onMissing = vi.fn();
-  const onSettled = vi.fn();
+  const onChange = vi.fn();
   const { rerender } = render(
-    <GitHubReadme owner="example" repoName="previous" onMissing={onMissing} onSettled={onSettled} />,
+    <GitHubReadme owner="example" repoName="previous" onMissing={onMissing} onChange={onChange} />,
   );
-  rerender(<GitHubReadme owner="example" repoName="current" onMissing={onMissing} onSettled={onSettled} />);
+  rerender(<GitHubReadme owner="example" repoName="current" onMissing={onMissing} onChange={onChange} />);
   const current = await screen.findByText("read full README");
-  expect(onSettled).toHaveBeenCalledExactlyOnceWith(current.closest("details"), expect.any(Function));
+  expect(onChange).toHaveBeenCalledExactlyOnceWith({
+    kind: "pending", disclosure: current.closest("details"), requestArticle: expect.any(Function),
+  });
 
   await act(async () => {
     if (result === "missing") resolvePrevious(null);
@@ -37,5 +39,5 @@ it.each(["missing", "failed"] as const)("keeps the current README when the previ
   expect(screen.getByText("read full README")).toBe(current);
   expect(screen.queryByText("Unable to load README")).not.toBeInTheDocument();
   expect(onMissing).not.toHaveBeenCalled();
-  expect(onSettled).toHaveBeenCalledTimes(1);
+  expect(onChange).toHaveBeenCalledTimes(1);
 });

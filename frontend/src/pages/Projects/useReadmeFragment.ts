@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { useLocation } from "react-router";
-import type { ReadmeSettled } from "../../components/features/GitHubReadme/GitHubReadme";
+import type { ReadmeChange, ReadmeChangeHandler } from "../../components/features/GitHubReadme/GitHubReadme";
 import { fragmentId } from "../../utils/fragmentId";
 
 function readmeTarget(hash: string) {
@@ -23,7 +23,7 @@ export function useReadmeFragment(available: boolean | undefined) {
   const address = useRef("");
   const pending = useRef<{ id: string; waitingForArticle?: boolean }>();
   const lastScroll = useRef(0);
-  const settled = useRef<{ path: string; disclosure: HTMLDetailsElement | null; requestArticle?: () => void }>();
+  const settled = useRef<{ path: string; change: Exclude<ReadmeChange, { kind: "collapse" }> }>();
 
   const finish = useCallback(() => {
     const jump = pending.current;
@@ -31,20 +31,23 @@ export function useReadmeFragment(available: boolean | undefined) {
     if (!jump || !finished || finished.path !== window.location.pathname ||
       readmeTarget(window.location.hash) !== jump.id) return;
     const { id } = jump;
-    const { disclosure, requestArticle } = finished;
+    const { change } = finished;
+    const disclosure = change.kind === "unavailable" ? null : change.disclosure;
     const section = document.getElementById("readme");
     if (!section || (disclosure && !section.contains(disclosure))) return;
 
-    if (requestArticle) {
+    if (change.kind === "pending") {
       jump.waitingForArticle = true;
-      requestArticle();
+      change.requestArticle();
       return;
     }
     pending.current = undefined;
-    const target = id === "readme" ? section : document.getElementById(id);
+    // A failed renderer cannot supply a footnote, so land on its fallback.
+    const goToSection = id === "readme" || change.kind === "failed";
+    const target = goToSection ? section : document.getElementById(id);
     if (!target || !section.contains(target)) return;
     // Native links in an open article already had a target to land on.
-    if (id !== "readme" && disclosure?.open && !jump.waitingForArticle) return;
+    if (!goToSection && disclosure?.open && !jump.waitingForArticle) return;
     if (disclosure) disclosure.open = true;
     target.scrollIntoView({ block: "start", behavior: "instant" });
   }, []);
@@ -104,8 +107,16 @@ export function useReadmeFragment(available: boolean | undefined) {
     };
   }, [available, finish, hash, key, pathname, search, refresh]);
 
-  return useCallback<ReadmeSettled>((disclosure, requestArticle) => {
-    settled.current = { path: pathname, disclosure, requestArticle };
+  return useCallback<ReadmeChangeHandler>((change) => {
+    if (change.kind === "collapse") {
+      const current = window.location;
+      if (address.current === current.pathname + current.search + current.hash &&
+          document.getElementById("readme")?.contains(change.disclosure)) {
+        pending.current = undefined;
+      }
+      return;
+    }
+    settled.current = { path: pathname, change };
     finish();
   }, [finish, pathname]);
 }
