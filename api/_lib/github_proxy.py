@@ -26,8 +26,7 @@ from api._lib.site_config import CONFIG
 logger = logging.getLogger("crog")
 
 if CONFIG.github_mode != "off" and not CONFIG.served_repos:
-    # Once per cold start. The proxy serves only the repos the project files
-    # link, so a function bundled without them answers every panel with a 404.
+    # Once per cold start, for a site with no repos in its listed projects.
     logger.warning("github proxy serves no repo: no project file links one")
 
 GH_RATE_LIMIT_MAX = 30

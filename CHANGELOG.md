@@ -6,12 +6,23 @@ Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepac
 
 ### Added
 
+- Post-deploy smoke verifies the complete catalogue and the health response. The design audit checks for real test assertions on main, and the fork guide describes smoke eligibility and the required hero labels.
 - Journey opens with the lead engineer role at Balyasny Asset Management, starting in November 2026, with the firm's logo.
+- On phones, Journey once again connects the cards with a vertical line and circular company markers.
 
 ### Changed
 
+- The API reads only listed project files. The build rejects IDs reserved for redirects, and GitHub panels use authored repository links. In development, pages still open when a listed project needs repair.
 - About opens with music and travel and leaves the job history to Journey.
+- About shows its SUMMON invitation alongside the button. SUMMON offers undo for changes to the displayed bio, including the contact location. A reply with the same displayed text gives feedback and preserves any earlier undo. Cooldown reads use the latest check or a newer SUMMON reply.
+- Retrying a failed bio reloads only the bio. Older replies can no longer overwrite newer section data.
 - The data platform lead role at Artemis ends in October 2026. The home page's Person schema lists Lead Engineer as the current title.
+- Project detail pages defer the Markdown renderer until the README opens and load home content only when visitors enter home. Repository topics expand on request so a slow GitHub response does not move the next section.
+
+### Fixed
+
+- SUMMON stops waiting for unfinished rewrites at its deadline and returns any sections that finished in time.
+- API health reports an exhausted site-wide GitHub budget even when GitHub's upstream quota has room.
 
 ## 2026-12-12
 

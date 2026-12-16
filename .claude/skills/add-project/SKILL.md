@@ -67,7 +67,7 @@ technologies:
 status: active
 ```
 
-The site checks every project file as it loads (#190): a field it doesn't know (`order`, `featured`, `tags`, `image` and `gradient` are gone) fails the build, naming the file and the key. Which project is featured is `index.yaml`'s call (below).
+The site checks each project file listed in `index.yaml` as it loads (#190): a field it doesn't know (`order`, `featured`, `tags`, `image` and `gradient` are gone) fails the build, naming the file and the key. Which project is featured is `index.yaml`'s call (below).
 
 Optional fields (add only if available):
 - `github: https://github.com/<owner>/<repo>`: only for a public repo owned by the site's GitHub owner (`github.username` in `site/site.yaml`) or one of its `allowed_owners`; leave it out for anyone else's repo, since the API serves no one else's. The same goes for a `url` on github.com: without `github`, the page reads `url` as the repo, so point another owner's project at its site, not its repo.
@@ -86,7 +86,7 @@ Run `cd frontend && npm run build` and `npm run test:run`. Both must pass.
 
 | Field | Required | Notes |
 |-------|----------|-------|
-| id | Yes | Lowercase kebab-case |
+| id | Yes | Unique lowercase kebab-case. The redirects reserve `claudlobby` and `shuffify`. |
 | title | Yes | Display name |
 | description | Yes | Casual, lowercase (names keep their capitals), a sentence or two |
 | detail_notes | No | One or more public plain-text paragraphs below the description on a standard detail page |
@@ -97,12 +97,12 @@ Run `cd frontend && npm run build` and `npm run test:run`. Both must pass.
 | technologies | No | The few that matter most, in order (all shown) |
 | share_card | No | The page's own link preview: path, width, height, alt (see step 4) |
 | status | No | active, archived, experimental |
-| github | No | A public repo of the configured GitHub owner (see step 4) |
+| github | No | A public repo of the configured GitHub owner (see step 4). Panels use this field or the authored `url`. |
 | demo | No | Only if it differs from `url`; needs a `frame-src` entry (see step 4) |
 
 ## Common Mistakes
 
 - **Overexploring the repo**: You need name, description, tech. Don't read every file.
-- **Leaving it out of `index.yaml`**: a file the index doesn't list is shown nowhere.
+- **Leaving it out of `index.yaml`**: only listed files contribute pages and GitHub panel links.
 - **Corporate tone in description**: Keep it lowercase and casual. No em-dashes.
 - **Too many technologies**: The list shows every one, so a long list buries the ones that matter. Pick a few, most important first.

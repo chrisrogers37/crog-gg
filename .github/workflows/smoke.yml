@@ -153,30 +153,21 @@ jobs:
           }
 
           content_asset /content/projects/index.yaml
-          if content_asset /content/projects/catalogue.json smoke-catalogue.json; then
-            if python3 - smoke-catalogue.json <<'PY'
-          import json
+          if content_asset /content/projects/catalogue.json smoke-catalogue.json &&
+            content_asset /content/projects/catalogue.json.sha256.txt smoke-catalogue.sha256; then
+            if python3 - smoke-catalogue.json smoke-catalogue.sha256 <<'PY'
+          import hashlib
           import sys
+          from pathlib import Path
 
-          def nonblank(value):
-              return isinstance(value, str) and bool(value.strip())
-
-          try:
-              with open(sys.argv[1], encoding="utf-8") as response:
-                  catalogue = json.load(response)
-          except (OSError, ValueError) as error:
-              raise SystemExit(f"cannot read catalogue JSON: {error}") from error
-
-          if (not isinstance(catalogue, dict)
-                  or not nonblank(catalogue.get("index.yaml"))
-                  or not any(name != "index.yaml" and name.endswith(".yaml") and nonblank(text)
-                             for name, text in catalogue.items())):
-              raise SystemExit("expected authored index and project texts")
+          catalogue, checksum = map(Path, sys.argv[1:])
+          if hashlib.sha256(catalogue.read_bytes()).hexdigest().encode() != checksum.read_bytes().strip():
+              raise SystemExit("catalogue SHA-256 differs from the build's validated catalogue")
           PY
             then
-              pass "/content/projects/catalogue.json contains an index and project text"
+              pass "/content/projects/catalogue.json matches the build's validated catalogue"
             else
-              flunk "/content/projects/catalogue.json is missing a usable catalogue"
+              flunk "/content/projects/catalogue.json does not match the build's validated catalogue"
             fi
           fi
           if c -f "$BASE/sitemap.xml" -o smoke-sitemap.xml; then
@@ -220,10 +211,42 @@ jobs:
 
           expect "an unknown path returns 404" "$(st /smoke-no-such-page)" 404
 
-          # A preview without keys may answer 503; the JSON body still proves
-          # the function imported. Production must be healthy.
-          code=$(c -o health.json -w '%{http_code}' "$BASE/api/health")
-          if grep -q '"checks"' health.json; then pass "/api/health answers JSON ($code)"; else flunk "/api/health didn't answer JSON ($code)"; fi
-          if [ "$ENVIRONMENT" = "Production" ]; then expect "/api/health is 200 on production" "$code" 200; fi
+          # Check the function's response contract. Production must be healthy.
+          if code=$(c -o health.json -w '%{http_code}' "$BASE/api/health"); then
+            if python3 - health.json "$code" "$ENVIRONMENT" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          def invalid_constant(value):
+              raise ValueError(f"invalid JSON constant {value}")
+
+          path, status, environment = sys.argv[1:]
+          try:
+              body = json.loads(Path(path).read_bytes(), parse_constant=invalid_constant)
+          except (OSError, ValueError) as error:
+              raise SystemExit(f"cannot read health JSON: {error}") from error
+
+          checks = body.get("checks") if isinstance(body, dict) else None
+          boolean_checks = ("openai_key", "redis_configured", "redis_ping", "github_token")
+          if (not isinstance(checks, dict)
+                  or any(type(checks.get(key)) is not bool for key in boolean_checks)
+                  or "github_quota" not in checks
+                  or (checks["github_quota"] is not None and type(checks["github_quota"]) is not bool)):
+              raise SystemExit("expected the API's health checks object")
+          if status == "200" and body.get("ok") is True:
+              sys.exit(0)
+          if environment != "Production" and status == "503" and body.get("ok") is False:
+              sys.exit(0)
+          raise SystemExit(f"inconsistent or unhealthy response (HTTP {status}, {environment})")
+          PY
+            then
+              pass "/api/health answers with its health contract ($code)"
+            else
+              flunk "/api/health failed its health contract ($code)"
+            fi
+          else
+            flunk "/api/health could not be fetched"
+          fi
 
           exit $fail

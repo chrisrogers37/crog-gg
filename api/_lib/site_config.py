@@ -41,6 +41,8 @@ FEATURE_MODES = ("auto", "on", "off")
 # by owner and name as the project files write them.
 _REPO_LINK = re.compile(r"github\.com/([\w-]+)/([\w.-]+?)(?:\.git)?(?:[/?#]|\Z)", re.ASCII)
 
+_PROJECT_FILE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\.yaml")
+
 _REQUIRED = object()
 
 
@@ -59,7 +61,7 @@ _Loader.add_implicit_resolver(
 
 
 class SiteConfigError(RuntimeError):
-    """site.yaml is missing, or a key the API reads is missing or wrong."""
+    """A site configuration file or a key the API reads is missing or invalid."""
 
 
 @dataclass(frozen=True)
@@ -129,17 +131,51 @@ def _github_name(value: Any, key: str, source: Path) -> str:
     return value
 
 
+def _project_yaml(path: Path) -> dict:
+    try:
+        data = yaml.load(path.read_text(encoding="utf-8"), Loader=_Loader)
+    except (OSError, UnicodeError, yaml.YAMLError) as exc:
+        raise SiteConfigError(f"{path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise SiteConfigError(f"{path}: expected a mapping")
+    return data
+
+
+def _project_files(folder: Path) -> list[str]:
+    path = folder / "index.yaml"
+    index = _project_yaml(path)
+    for key in index:
+        if key not in ("projects", "featured"):
+            raise SiteConfigError(f"{path}: {key} is an unknown key")
+    files = _at(index, "projects", path)
+    if not isinstance(files, list):
+        raise SiteConfigError(f"{path}: projects must be a list of project filenames")
+    seen = set()
+    for i, file in enumerate(files):
+        if not isinstance(file, str) or not _PROJECT_FILE.fullmatch(file) or file == path.name:
+            raise SiteConfigError(f"{path}: projects.{i} must name a project file, like my-project.yaml")
+        if file in seen:
+            raise SiteConfigError(f"{path} lists {file} twice")
+        seen.add(file)
+    featured = index.get("featured")
+    if featured not in (None, "") and featured not in files:
+        raise SiteConfigError(f"{path} features {featured}, which it doesn't list")
+    return files
+
+
 def _linked_repos(site_dir: Path, owners: frozenset[str]) -> frozenset[tuple[str, str]]:
-    """The repos the site folder's project files link, as githubRepo reads
-    them: each file's ``github`` field, or else its ``url``. A link to an
-    owner the site doesn't allow is left out."""
+    """The allowed repos in the curated catalogue, as githubRepo reads them:
+    each listed file's authored ``github`` field, or else its ``url``."""
     repos = set()
-    for path in sorted((site_dir / "public" / "content" / "projects").glob("*.yaml")):
-        try:
-            data = yaml.load(path.read_text(encoding="utf-8"), Loader=_Loader)
-        except (OSError, yaml.YAMLError) as exc:
-            raise SiteConfigError(f"{path}: {exc}") from exc
-        link = (data.get("github") or data.get("url")) if isinstance(data, dict) else None
+    folder = site_dir / "public" / "content" / "projects"
+    for file in _project_files(folder):
+        path = folder / file
+        data = _project_yaml(path)
+        for field in ("github", "url"):
+            value = data.get(field)
+            if value is not None and not isinstance(value, str):
+                raise SiteConfigError(f"{path}: {field} must be text")
+        link = data.get("github") or data.get("url")
         if isinstance(link, str) and (match := _REPO_LINK.search(link)) and match.group(1).lower() in owners:
             repos.add((match.group(1), match.group(2)))
     return frozenset(repos)

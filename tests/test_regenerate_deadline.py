@@ -4,12 +4,13 @@ Nothing bounded a press's wall clock: the SDK retried on its own and slept on a
 Retry-After, so a slow OpenAI could hold the function until the platform cut it
 off and the visitor saw a gateway error. ``_create_within`` gives each attempt
 what's left of one deadline and retries a retryable failure once, if there's
-time. The module's clock and ``openai_client`` are patched, so nothing waits and
-nothing reaches OpenAI.
+time. A fake clock covers timeout arithmetic, and a blocked fake model call
+covers the handler's wait.
 """
 
 import json
 import logging
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -21,7 +22,9 @@ import pytest
 from api.index import (
     _OPENAI_CALL_SECONDS,
     _OPENAI_CONNECT_SECONDS,
+    COOLDOWN_SECONDS,
     REGEN_DEADLINE_SECONDS,
+    _RegenerationDeadlineExceeded,
     _create_within,
     _make_openai_client,
 )
@@ -92,6 +95,44 @@ def test_a_retry_gets_only_what_is_left_and_is_logged(caplog):
     assert line == "regenerate.retry section=about error=APIConnectionError left=15.0"
 
 
+def test_a_retry_can_start_with_exactly_ten_seconds_left():
+    clock = _Clock(0.0)
+
+    def log(*_args):
+        clock.now += 0.25
+
+    with (
+        _openai((39.75, _DROPPED), (0.0, "the completion"), clock=clock) as create,
+        patch("api.index.logger.warning", side_effect=log),
+    ):
+        assert _create_within("about", 50.0, model="m") == "the completion"
+    assert [c.kwargs["timeout"].read for c in create.call_args_list] == [20.0, 10.0]
+
+
+@pytest.mark.parametrize(
+    "logging_delay, error",
+    [
+        pytest.param(0.375, openai.APIConnectionError, id="under-ten-seconds"),
+        pytest.param(10.25, _RegenerationDeadlineExceeded, id="expired"),
+    ],
+)
+def test_a_retry_rechecks_its_budget_after_logging(logging_delay, error):
+    clock = _Clock(0.0)
+
+    def log(*_args):
+        clock.now += logging_delay
+
+    with (
+        _openai((39.75, _DROPPED), (0.0, "the completion"), clock=clock) as create,
+        patch("api.index.logger.warning", side_effect=log),
+        pytest.raises(error) as raised,
+    ):
+        _create_within("about", 50.0, model="m")
+    create.assert_called_once()
+    original = raised.value if error is openai.APIConnectionError else raised.value.__cause__
+    assert original is _DROPPED
+
+
 @pytest.mark.parametrize(
     "script, calls",
     [
@@ -108,12 +149,20 @@ def test_a_failure_that_is_not_retried_is_raised(script, calls):
     assert create.call_count == calls
 
 
-@pytest.mark.parametrize("left, read", [(35.0, 20.0), (15.0, 15.0), (0.2, 1.0)])
+@pytest.mark.parametrize("left, read", [(35.0, 20.0), (15.0, 15.0), (0.2, 0.2)])
 def test_each_attempt_gets_what_is_left_of_the_deadline(left, read):
     with _openai((0.0, "the completion"), now=50.0 - left) as create:
         _create_within("about", 50.0, model="m")
     timeout = create.call_args.kwargs["timeout"]
-    assert (timeout.read, timeout.connect) == (read, _OPENAI_CONNECT_SECONDS)
+    assert timeout.read == pytest.approx(read)
+    assert timeout.connect == pytest.approx(min(left, _OPENAI_CONNECT_SECONDS))
+
+
+@pytest.mark.parametrize("now", [100.0, 101.0])
+def test_no_call_starts_after_the_deadline(now):
+    with _openai(now=now) as create, pytest.raises(_RegenerationDeadlineExceeded):
+        _create_within("about", 100.0, model="m")
+    create.assert_not_called()
 
 
 def test_the_client_is_bounded_and_does_not_retry_on_its_own():
@@ -146,9 +195,63 @@ def test_the_deadline_runs_from_when_the_press_arrives(client, notes_section):
     assert [c.kwargs["timeout"].read for c in create.call_args_list] == [7.0, 7.0]
 
 
+def test_deadline_spent_in_metering_returns_a_failure_without_dispatch(client):
+    clock = _Clock(100.0)
+
+    def slow_consume(*_args, **_kwargs):
+        clock.now += REGEN_DEADLINE_SECONDS
+
+    with (
+        _openai(clock=clock) as create,
+        patch("api.index.rate_limit.check_and_consume", side_effect=slow_consume) as consume,
+    ):
+        reply = client.post("/api/regenerate", json={"sections": {"about": {"bio": "hi"}}})
+    assert reply.status_code == 500
+    body = reply.get_json()
+    assert body["failures"] == {"about": {"reason": "deadline_exceeded"}}
+    assert body["cooldown_total"] == COOLDOWN_SECONDS
+    create.assert_not_called()
+    consume.assert_called_once()
+
+
+def test_the_handler_returns_completed_siblings_before_an_in_flight_call_finishes(client, notes_section, fake_openai):
+    release_call = threading.Event()
+    slow_call_started = threading.Event()
+    slow_call_returned = threading.Event()
+
+    def create(**kwargs):
+        if kwargs["max_completion_tokens"] == 1000:
+            return '{"entries": ["rewritten"]}'
+        slow_call_started.set()
+        release_call.wait(5)
+        slow_call_returned.set()
+        raise _DROPPED
+
+    fake = fake_openai(per_call=create)
+    with (
+        patch("api.index.openai_client", fake),
+        patch("api.index.REGEN_DEADLINE_SECONDS", 1),
+    ):
+        try:
+            reply = client.post(
+                "/api/regenerate",
+                json={"sections": {"about": {"bio": "hi"}, "notes": {"entries": []}}},
+            )
+            assert slow_call_started.is_set()
+            assert not slow_call_returned.is_set()
+            assert reply.status_code == 200
+            body = reply.get_json()
+            assert body["content"] == {"notes": {"entries": ["rewritten"]}}
+            assert body["failed_sections"] == ["about"]
+            assert body["failures"] == {"about": {"reason": "deadline_exceeded"}}
+            assert body["cooldown_total"] == COOLDOWN_SECONDS
+        finally:
+            release_call.set()
+            assert slow_call_returned.wait(1)
+
+
 def test_the_deadline_leaves_room_under_the_function_limit():
-    # An attempt can spend the connect limit twice (TCP, then TLS) on top of
-    # the time it was given, and the handler still has to answer in time.
+    # The handler needs room to return the result after the rewrite wait.
     vercel = json.loads((Path(__file__).resolve().parents[1] / "vercel.json").read_text())
     limit = vercel["functions"]["api/index.py"]["maxDuration"]
-    assert REGEN_DEADLINE_SECONDS + 2 * _OPENAI_CONNECT_SECONDS < limit
+    assert REGEN_DEADLINE_SECONDS < limit

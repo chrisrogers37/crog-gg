@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from api._lib import site_config
-from api._lib.site_config import REPO_ROOT, SiteConfigError, _linked_repos, load
+from api._lib.site_config import REPO_ROOT, SiteConfigError, _linked_repos, _project_files, load
 
 OWNER_SITE = REPO_ROOT / "site" / "site.yaml"
 FIXTURE = REPO_ROOT / "site.example" / "site.yaml"
@@ -25,6 +25,7 @@ def _with(tmp_path: Path, old: str, new: str) -> Path:
     assert old in text, f"{old!r} isn't in {FIXTURE}"
     path = tmp_path / "site.yaml"
     path.write_text(text.replace(old, new, 1), encoding="utf-8")
+    _site_with_projects(tmp_path, {"index.yaml": "projects: []\n"})
     return path
 
 
@@ -43,13 +44,13 @@ def test_the_tests_site_is_the_fixture():
 def test_the_function_ships_with_the_files_it_reads():
     # Vercel bundles what the function imports; data files only through
     # includeFiles. Without site.yaml every /api route fails at import, and
-    # without the project files the GitHub routes serve no repo. glob's
-    # recursive ** matches zero folders too, as Vercel's does.
+    # without the index or one of its listed projects the import also fails.
+    # glob's recursive ** matches zero folders too, as Vercel's does.
     vercel = json.loads((REPO_ROOT / "vercel.json").read_text(encoding="utf-8"))
     pattern = vercel["functions"]["api/index.py"]["includeFiles"]
     shipped = set(glob.glob(pattern, root_dir=REPO_ROOT, recursive=True))
     folder = REPO_ROOT / "site" / "public" / "content" / "projects"
-    projects = {path.relative_to(REPO_ROOT).as_posix() for path in folder.glob("*.yaml")}
+    projects = {(folder / file).relative_to(REPO_ROOT).as_posix() for file in ["index.yaml", *_project_files(folder)]}
     assert "site/site.yaml" in shipped
     assert projects <= shipped
 
@@ -161,35 +162,31 @@ def test_a_mode_of_false_is_a_mistake_not_auto(tmp_path):
 def _site_with_projects(tmp_path: Path, files: dict[str, str]) -> Path:
     """A site folder whose project files are ``files``, by file name."""
     folder = tmp_path / "public" / "content" / "projects"
-    folder.mkdir(parents=True)
+    folder.mkdir(parents=True, exist_ok=True)
     for name, text in files.items():
         (folder / name).write_text(text, encoding="utf-8")
     return tmp_path
 
 
-def test_the_linked_repos_are_read_as_the_project_page_reads_them(tmp_path):
+LINK_CASES = json.loads((Path(__file__).parent / "fixtures" / "project-links.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("entry", LINK_CASES, ids=[entry["case"] for entry in LINK_CASES])
+def test_the_linked_repos_are_read_as_the_project_page_reads_them(tmp_path, entry):
     site = _site_with_projects(
         tmp_path,
-        {
-            # github first, as githubRepo prefers it
-            "both.yaml": "url: https://github.com/octocat/from-url\ngithub: https://github.com/octocat/from-github\n",
-            # else url: spelled as written, without its .git
-            "url.yaml": "url: https://github.com/OctoCat/Spoon-Knife.git\n",
-            # a path after the name, and a name with a dot in it
-            "path.yaml": "github: https://github.com/octocat/dotted.name/tree/main\n",
-            # a link that isn't a repo
-            "app.yaml": "url: https://example.com/projects/app\n",
-            # the project list, which links nothing
-            "index.yaml": "featured: both.yaml\nprojects:\n  - both.yaml\n",
-        },
+        {"index.yaml": "projects: [project.yaml]\n", "project.yaml": "{}\n" if not entry["yaml"] else entry["yaml"]},
     )
-    assert _linked_repos(site, frozenset({"octocat"})) == frozenset(
-        {("octocat", "from-github"), ("OctoCat", "Spoon-Knife"), ("octocat", "dotted.name")}
-    )
+    repo = entry["repo"]
+    expected = frozenset({(repo["owner"], repo["name"])}) if repo else frozenset()
+    assert _linked_repos(site, frozenset({"octocat"})) == expected
 
 
 def test_a_link_to_an_owner_the_site_doesnt_allow_is_left_out(tmp_path):
-    site = _site_with_projects(tmp_path, {"other.yaml": "github: https://github.com/someone-else/repo\n"})
+    site = _site_with_projects(
+        tmp_path,
+        {"index.yaml": "projects: [project.yaml]\n", "project.yaml": "github: https://github.com/someone-else/repo\n"},
+    )
     assert _linked_repos(site, frozenset({"octocat"})) == frozenset()
 
 
@@ -200,17 +197,60 @@ def test_a_link_to_an_owner_the_site_doesnt_allow_is_left_out(tmp_path):
 )
 def test_a_link_the_pages_pattern_doesnt_match_links_no_repo(tmp_path, link):
     # In JavaScript, \w is ASCII and $ matches only at the very end.
-    site = _site_with_projects(tmp_path, {"project.yaml": f"github: {link}\n"})
+    site = _site_with_projects(
+        tmp_path, {"index.yaml": "projects: [project.yaml]\n", "project.yaml": f"github: {link}\n"}
+    )
     assert _linked_repos(site, frozenset({"octocat"})) == frozenset()
 
 
-def test_a_project_file_that_isnt_yaml_is_named(tmp_path):
-    site = _site_with_projects(tmp_path, {"broken.yaml": "github: [unclosed\n"})
-    with pytest.raises(SiteConfigError, match=r"broken\.yaml"):
+def test_unlisted_drafts_do_not_supply_links_or_break_the_site_until_listed(tmp_path):
+    path = _with(tmp_path, "    button: ASK AGAIN\n", "    button: ASK ONCE MORE\n")
+    _site_with_projects(
+        tmp_path,
+        {"draft.yaml": "title: [unfinished\n", "hidden.yaml": "github: https://github.com/octocat/hidden\n"},
+    )
+    assert not load(path).served_repos
+
+    _site_with_projects(tmp_path, {"index.yaml": "projects: [draft.yaml]\n"})
+    with pytest.raises(SiteConfigError, match=r"draft\.yaml"):
+        load(path)
+
+
+@pytest.mark.parametrize(
+    "index, error",
+    [
+        (None, "index.yaml"),
+        ("projects: [unfinished\n", "index.yaml"),
+        ("[]", "expected a mapping"),
+        ("projects: project.yaml", "projects must be a list"),
+        ("projects: [../draft.yaml]", r"projects\.0 must name a project file"),
+        ("projects: [index.yaml]", r"projects\.0 must name a project file"),
+        ("projects: [one.yaml, one.yaml]", "lists one.yaml twice"),
+        ("projects: []\nfeatured: draft.yaml", "features draft.yaml"),
+        ("projects: []\nunknown: true", "unknown is an unknown key"),
+        ("projects: [missing.yaml]", "missing.yaml"),
+    ],
+)
+def test_invalid_index_or_missing_listed_file_is_named(tmp_path, index, error):
+    site = _site_with_projects(tmp_path, {"index.yaml": index} if index is not None else {})
+    with pytest.raises(SiteConfigError, match=error):
+        _linked_repos(site, frozenset({"octocat"}))
+
+
+@pytest.mark.parametrize(
+    "source, error",
+    [("[]", "expected a mapping"), ("github: [link]", "github must be text"), ("url: true", "url must be text")],
+)
+def test_invalid_values_in_a_listed_file_are_named(tmp_path, source, error):
+    site = _site_with_projects(tmp_path, {"index.yaml": "projects: [project.yaml]", "project.yaml": source})
+    with pytest.raises(SiteConfigError, match=rf"project\.yaml: {error}"):
         _linked_repos(site, frozenset({"octocat"}))
 
 
 def test_load_reads_the_project_files_beside_site_yaml(tmp_path):
     (tmp_path / "site.yaml").write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
-    _site_with_projects(tmp_path, {"project.yaml": "github: https://github.com/octocat/hello-world\n"})
+    _site_with_projects(
+        tmp_path,
+        {"index.yaml": "projects: [project.yaml]", "project.yaml": "github: https://github.com/octocat/hello-world"},
+    )
     assert load(tmp_path / "site.yaml").served_repos == frozenset({("octocat", "hello-world")})

@@ -25,7 +25,7 @@ function setup(hash: string, available: boolean | undefined = true) {
   for (const element of [section, ...section.querySelectorAll("[id]")]) {
     Object.defineProperty(element, "scrollIntoView", { value: scrolled });
   }
-  const settle = () => act(() => hook.result.current(disclosure));
+  const settle = () => act(() => hook.result.current({ kind: "ready", disclosure }));
   const changeAddress = (url: string) => act(() => {
     window.history.replaceState(null, "", url);
     window.dispatchEvent(new HashChangeEvent("hashchange"));
@@ -54,6 +54,38 @@ describe("README fragment navigation", () => {
     expect(scrolled).toHaveBeenCalledTimes(1);
     changeAddress(detail + "#built-with");
     expect(ownsReadmeFragment()).toBe(false);
+  });
+
+  it("waits for the article even in an open disclosure when the footnote was not yet mounted", () => {
+    const { disclosure, scrolled, result, settle, changeAddress } = setup("");
+    const requestArticle = vi.fn();
+    disclosure.open = true;
+    act(() => result.current({ kind: "pending", disclosure, requestArticle }));
+    changeAddress(detail + "#" + footnote);
+    expect(requestArticle).toHaveBeenCalledOnce();
+    expect(scrolled).not.toHaveBeenCalled();
+    settle();
+    expect(scrolled.mock.contexts).toEqual([document.getElementById(footnote)]);
+  });
+
+  it("drops the pending jump if the visitor scrolls while the article loads", () => {
+    const { disclosure, scrolled, result, settle } = setup("#" + footnote);
+    const requestArticle = vi.fn();
+    act(() => result.current({ kind: "pending", disclosure, requestArticle }));
+    expect(requestArticle).toHaveBeenCalledOnce();
+    window.dispatchEvent(new WheelEvent("wheel"));
+    settle();
+    expect(disclosure.open).toBe(false);
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it("keeps a failed article closed when the visitor already cancelled the jump", () => {
+    const { disclosure, scrolled, result } = setup("#" + footnote);
+    act(() => result.current({ kind: "pending", disclosure, requestArticle: vi.fn() }));
+    window.dispatchEvent(new WheelEvent("wheel"));
+    act(() => result.current({ kind: "failed", disclosure }));
+    expect(disclosure.open).toBe(false);
+    expect(scrolled).not.toHaveBeenCalled();
   });
 
   it("retargets a pending jump when the hash changes before the README settles", () => {
@@ -87,7 +119,7 @@ describe("README fragment navigation", () => {
   it("lands on the README section when loading completes without a disclosure", () => {
     const { disclosure, section, scrolled, result } = setup("#readme");
     disclosure.remove();
-    act(() => result.current(null));
+    act(() => result.current({ kind: "unavailable" }));
     expect(scrolled.mock.contexts).toEqual([section]);
   });
 

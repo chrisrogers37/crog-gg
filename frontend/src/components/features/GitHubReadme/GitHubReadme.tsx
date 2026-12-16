@@ -1,99 +1,51 @@
-import {
-  Children,
-  cloneElement,
-  isValidElement,
-  useEffect,
-  useRef,
-  useState,
-  type ComponentProps,
-} from "react";
-import ReactMarkdown, { type ExtraProps } from "react-markdown";
-import remarkGfm from "remark-gfm";
-import rehypeHighlight from "rehype-highlight";
-import {
-  githubService,
-  type Readme,
-} from "../../../services/githubService";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { githubService, type Readme } from "../../../services/githubService";
 import { EXTERNAL } from "../../../content/links";
-import { readmeDocument } from "./readmeDocument";
-import { ReadmeLoading } from "./ReadmeLoading";
 import { githubUrl } from "../../../utils/projectLinks";
-import {
-  isLocalDevUrl,
-  readmeHref,
-  readmeImageSrc,
-} from "../../../utils/readmeLinks";
-// Base syntax theme first; the component adapts its surface and dark colors.
-import "highlight.js/styles/github.css";
+import { ErrorBoundary } from "../../common/ErrorBoundary";
+import { ReadmeLoading } from "./ReadmeLoading";
 import "./GitHubReadme.css";
 
-/** A wide table scrolls in a box a keyboard can focus, like code. */
-function ReadmeTable({ node: _node, ...props }: ComponentProps<"table"> & ExtraProps) {
-  return (
-    <div className="readme-table" tabIndex={0}>
-      <table {...props} />
-    </div>
-  );
-}
+const ReadmeArticle = lazy(() => import("./ReadmeArticle"));
 
-/**
- * Both plain and highlighted fences scroll their <code> element sideways,
- * so that is what a keyboard must be able to focus.
- */
-function ReadmeCodeBlock({ children }: ComponentProps<"pre">) {
-  return (
-    <pre className="readme-code-block">
-      {Children.map(children, (child) =>
-        isValidElement<{ tabIndex?: number }>(child)
-          ? cloneElement(child, { tabIndex: 0 })
-          : child,
-      )}
-    </pre>
-  );
-}
+export type ReadmeChange =
+  | { kind: "unavailable" }
+  | { kind: "pending"; disclosure: HTMLDetailsElement; requestArticle: () => void }
+  | { kind: "ready" | "failed"; disclosure: HTMLDetailsElement }
+  | { kind: "collapse"; disclosure: HTMLDetailsElement };
 
-/**
- * A task list's checkbox says what it shows to a screen reader. With no raw
- * HTML rendered, a task list is the only place a README has an input.
- */
-function TaskCheckbox({ node: _node, ...props }: ComponentProps<"input"> & ExtraProps) {
-  return <input {...props} aria-label={props.checked ? "done" : "to do"} />;
-}
+export type ReadmeChangeHandler = (change: ReadmeChange) => void;
 
-interface GitHubReadmeProps {
-  /** The repo's owner, from the project's own GitHub URL. */
+type GitHubReadmeProps = {
   owner: string;
   repoName: string;
   className?: string;
-  /**
-   * Called when the repo has no README, or an empty one, so the page can leave
-   * its section out.
-   */
   onMissing?: () => void;
-  /** Once the fetch has settled and the disclosure (if any) is in the DOM. */
-  onSettled?: (disclosure: HTMLDetailsElement | null) => void;
+  onChange?: ReadmeChangeHandler;
+};
+
+export function GitHubReadme(props: GitHubReadmeProps) {
+  return <ReadmeDisclosure key={`${props.owner}/${props.repoName}`} {...props} />;
 }
 
-/**
- * GitHubReadme
- *
- * Fetches and renders a GitHub repository README with:
- * - GitHub-flavored Markdown support
- * - Syntax highlighting for code blocks
- * - Responsive images
- * - Task lists and tables
- */
-export function GitHubReadme({
+/** Check availability up front, but only load and render Markdown on demand. */
+function ReadmeDisclosure({
   owner,
   repoName,
   className = "",
   onMissing,
-  onSettled,
+  onChange,
 }: GitHubReadmeProps) {
   const disclosure = useRef<HTMLDetailsElement>(null);
   const [readme, setReadme] = useState<Readme | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [articleRequested, setArticleRequested] = useState(false);
+  const [articleStatus, setArticleStatus] = useState<"pending" | "ready" | "failed">("pending");
+  const requestArticle = useCallback(() => setArticleRequested(true), []);
+  const markArticleReady = useCallback(() => setArticleStatus("ready"), []);
+  const markArticleFailed = () => setArticleStatus("failed");
 
   useEffect(() => {
     let ignore = false;
@@ -127,8 +79,12 @@ export function GitHubReadme({
   }, [owner, repoName, onMissing]);
 
   useEffect(() => {
-    if (!isLoading) onSettled?.(disclosure.current);
-  }, [isLoading, onSettled]);
+    if (isLoading) return;
+    const element = disclosure.current;
+    if (!element) onChange?.({ kind: "unavailable" });
+    else if (articleStatus === "pending") onChange?.({ kind: "pending", disclosure: element, requestArticle });
+    else onChange?.({ kind: articleStatus, disclosure: element });
+  }, [isLoading, onChange, articleStatus, requestArticle]);
 
   if (isLoading) return <ReadmeLoading className={className} />;
 
@@ -154,45 +110,31 @@ export function GitHubReadme({
 
   return (
     <div className={`card github-readme ${className}`}>
-      <details ref={disclosure} className="readme-disclosure">
-        <summary>read full README</summary>
-        <article className="readme-content">
-          <ReactMarkdown
-            remarkPlugins={[remarkGfm]}
-            rehypePlugins={[rehypeHighlight, () => readmeDocument(readme.htmlUrl)]}
-            components={{
-              // Relative links and images resolve against the README on GitHub,
-              // not against this site (utils/readmeLinks.ts).
-              a: ({ node: _node, href, children, ...props }) => {
-                if (isLocalDevUrl(href)) return <span>{children}</span>;
-                const target = readmeHref(href, readme);
-                const external = target?.startsWith("http");
-                return (
-                  <a
-                    href={target}
-                    {...props}
-                    {...(external ? EXTERNAL : {})}
-                  >
-                    {children}
-                  </a>
-                );
-              },
-              img: ({ src, alt }) => (
-                <img
-                  src={readmeImageSrc(src, readme)}
-                  alt={alt || ""}
-                  loading="lazy"
-                  className="readme-image"
-                />
-              ),
-              table: ReadmeTable,
-              input: TaskCheckbox,
-              pre: ReadmeCodeBlock,
-            }}
+      <details
+        ref={disclosure}
+        className="readme-disclosure"
+        onToggle={(event) => { if (event.currentTarget.open) requestArticle(); }}
+      >
+        <summary
+          onClick={(event) => {
+            // Pointer and keyboard activation both click the summary before its native toggle.
+            const element = disclosure.current;
+            if (!event.defaultPrevented && element?.open) onChange?.({ kind: "collapse", disclosure: element });
+          }}
+        >
+          read full README
+        </summary>
+        {articleRequested && (
+          <ErrorBoundary
+            compact
+            onError={markArticleFailed}
+            fallback={() => <p className="readme-status">Unable to display README. Use the GitHub link below.</p>}
           >
-            {readme.text}
-          </ReactMarkdown>
-        </article>
+            <Suspense fallback={<p className="readme-status" role="status">Loading README…</p>}>
+              <ReadmeArticle readme={readme} onReady={markArticleReady} />
+            </Suspense>
+          </ErrorBoundary>
+        )}
       </details>
       <a className="readme-source" href={readme.htmlUrl} {...EXTERNAL}>read on GitHub</a>
     </div>

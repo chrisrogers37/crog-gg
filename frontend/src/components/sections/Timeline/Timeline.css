@@ -202,33 +202,20 @@
 }
 
 @media (max-width: 480px) {
-  .timeline-track {
-    /* No track on the phone: the first band sits under the heading as every
-       section's content does (12px); the bottom 1rem keeps the skills heading
-       40px below the last band, as at every width (see the gap in the 768px
-       block). */
-    padding: 0 0 1rem;
-  }
-
-  .timeline-line,
-  .timeline-dot {
-    display: none;
-  }
-
   .timeline-entry {
-    display: block;
-    padding-left: 0;
+    /* The 40px marker plus a 12px gap to the card. */
+    padding-left: 3.25rem;
     margin-bottom: 1.5rem;
   }
 
-  /* A band: the card through the gutter, its text on it, as the Claudfather
-     hero and a README. max-width: none, or .timeline-card's max-width: 100%
-     clamps the bleed. */
-  .timeline-entry .timeline-card {
-    max-width: none;
-    margin-inline: calc(-1 * var(--page-gutter, 1rem));
-    padding: 0.75rem var(--page-gutter, 1rem);
-    border-inline-width: 0;
-    border-radius: 0;
+  .timeline-card {
+    min-width: 0;
+    padding: 0.75rem;
+    overflow-wrap: anywhere;
+  }
+
+  /* The marker already shows this logo. Hide the inline placeholder too. */
+  .timeline-org-logo {
+    display: none !important;
   }
 }

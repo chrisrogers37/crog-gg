@@ -59,6 +59,7 @@ export const bioShape = object({
   location: optional(text),
   tagline: optional(text),
   about_text: text,
+  regenerate_invitation: optional(text),
 });
 
 export const TIMELINE_ENTRY_TYPES = ["role", "education", "milestone"] as const;

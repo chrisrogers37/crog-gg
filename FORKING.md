@@ -40,7 +40,7 @@ Then check it:
 cd frontend && npm run site:check
 ```
 
-It holds your content to the site's rules: every file and photo it names exists, the projects link only your GitHub repos, the About text ends on the line that names the button, and none of your values is typed into the code.
+It holds your content to the site's rules: every file and photo it names exists, the projects link only your GitHub repos, the optional bio rewrite invitation names the button, and none of your values is typed into the code.
 
 ## 4. Run it
 
@@ -58,7 +58,7 @@ It holds your content to the site's rules: every file and photo it names exists,
 
    To retire the button for good, set `features.regenerate: off` in `site/site.yaml`.
 4. The Content-Security-Policy in `vercel.json`: add any host you frame or load images from (`site:check` fails if the music player's isn't there).
-5. Optional, `SITE_URL`, a GitHub Actions variable: the canonical host the post-deploy smoke test checks on production. Without it, the smoke test checks previews and skips production with a notice.
+5. For public production smoke checks, set the `SITE_URL` GitHub Actions variable to your canonical host. The Vercel automation bypass secret can cover eligible protected production and preview deployments from current branch heads in your repository. Check the separate Smoke job and its eligibility summary after deploying. See [Post-deploy smoke](README.md#cicd) for target selection and skips.
 
 ## 6. What's left
 
@@ -77,5 +77,6 @@ It lists LICENSE (keep it), this repo's docs, the tests (their made-up people ca
 
 ## Updating an existing fork
 
+- Copy `hero.labels.projects` and `hero.labels.contact` from `site.example/site.yaml` into `site/site.yaml`, then write your own labels. Remove the obsolete `hero.typewriter` field.
 - Add the required `page_copy` block from `site.example/site.yaml` to your `site/site.yaml`, then write your own project-index and 404 text. The build names any missing field.
 - Move any photo originals you kept in `frontend/scripts/photos/originals/` into `site/photos/originals/`. The generator no longer reads the old directory, and `npm run site:init` now removes originals along with the rest of the previous owner's `site/`.

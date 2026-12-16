@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { useLocation } from "react-router";
+import type { ReadmeChange, ReadmeChangeHandler } from "../../components/features/GitHubReadme/GitHubReadme";
 import { fragmentId } from "../../utils/fragmentId";
 
 function readmeTarget(hash: string) {
@@ -20,24 +21,33 @@ const SCROLL_KEYS = ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End"
 export function useReadmeFragment(available: boolean | undefined) {
   const { pathname, search, key, hash } = useLocation();
   const address = useRef("");
-  const pending = useRef<string>();
+  const pending = useRef<{ id: string; waitingForArticle?: boolean }>();
   const lastScroll = useRef(0);
-  const settled = useRef<{ path: string; disclosure: HTMLDetailsElement | null }>();
+  const settled = useRef<{ path: string; change: Exclude<ReadmeChange, { kind: "collapse" }> }>();
 
   const finish = useCallback(() => {
-    const id = pending.current;
+    const jump = pending.current;
     const finished = settled.current;
-    if (!id || !finished || finished.path !== window.location.pathname ||
-      readmeTarget(window.location.hash) !== id) return;
-    pending.current = undefined;
-
-    const { disclosure } = finished;
+    if (!jump || !finished || finished.path !== window.location.pathname ||
+      readmeTarget(window.location.hash) !== jump.id) return;
+    const { id } = jump;
+    const { change } = finished;
+    const disclosure = change.kind === "unavailable" ? null : change.disclosure;
     const section = document.getElementById("readme");
     if (!section || (disclosure && !section.contains(disclosure))) return;
 
-    const target = id === "readme" ? section : document.getElementById(id);
+    if (change.kind === "pending") {
+      jump.waitingForArticle = true;
+      change.requestArticle();
+      return;
+    }
+    pending.current = undefined;
+    // A failed renderer cannot supply a footnote, so land on its fallback.
+    const goToSection = id === "readme" || change.kind === "failed";
+    const target = goToSection ? section : document.getElementById(id);
     if (!target || !section.contains(target)) return;
-    if (id !== "readme" && disclosure?.open) return; // Native footnote links already land locally.
+    // Native links in an open article already had a target to land on.
+    if (!goToSection && disclosure?.open && !jump.waitingForArticle) return;
     if (disclosure) disclosure.open = true;
     target.scrollIntoView({ block: "start", behavior: "instant" });
   }, []);
@@ -47,7 +57,8 @@ export function useReadmeFragment(available: boolean | undefined) {
     const url = current.pathname + current.search + current.hash;
     if (url === address.current) return;
     address.current = url;
-    pending.current = available === false ? undefined : readmeTarget(current.hash);
+    const id = available === false ? undefined : readmeTarget(current.hash);
+    pending.current = id ? { id } : undefined;
     lastScroll.current = window.scrollY;
     finish();
   }, [available, finish]);
@@ -67,7 +78,7 @@ export function useReadmeFragment(available: boolean | undefined) {
       const previous = lastScroll.current;
       const current = window.scrollY;
       lastScroll.current = current;
-      const id = pending.current;
+      const id = pending.current?.id;
       if (!id || Math.abs(current - previous) <= 1) return;
 
       // A scrollbar can move the page without input events in the document.
@@ -96,8 +107,16 @@ export function useReadmeFragment(available: boolean | undefined) {
     };
   }, [available, finish, hash, key, pathname, search, refresh]);
 
-  return useCallback((disclosure: HTMLDetailsElement | null) => {
-    settled.current = { path: pathname, disclosure };
+  return useCallback<ReadmeChangeHandler>((change) => {
+    if (change.kind === "collapse") {
+      const current = window.location;
+      if (address.current === current.pathname + current.search + current.hash &&
+          document.getElementById("readme")?.contains(change.disclosure)) {
+        pending.current = undefined;
+      }
+      return;
+    }
+    settled.current = { path: pathname, change };
     finish();
   }, [finish, pathname]);
 }

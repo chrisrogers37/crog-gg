@@ -25,9 +25,11 @@ Every content file is held to a shape (`frontend/src/config/contentSchema.ts`, #
 
 - **`display_name` and `tagline`:** the top of `/`. The tagline's first line is the headline, and the rest reads under it; with no tagline, the name is the headline.
 - **`about_text`:** the About section, as paragraphs separated by blank lines in one block string (`|`). The page keeps the breaks with `white-space: pre-line`, so write each paragraph on one line: a line break inside a paragraph shows on the page.
+- **`regenerate_invitation`** (optional): the line beside the regenerate button. Name the button using `regenerate.labels.button`. If a fork mentions the button in `about_text`, move that sentence here and keep the rest of the sign-off in `about_text`. The invitation appears only with the button and stays as authored through rewrites and reset.
 - **`location`** (optional): the contact section. It and `tagline` (optional) show only when set.
 - The email address and the links are in `site/site.yaml` (#188), not here.
-- SUMMON NEW LORE rewrites the bio's text: the name, the tagline, the About text and the location.
+- SUMMON NEW LORE applies a rewrite when it changes the name, tagline, About text or contact location as displayed. Extra spaces that the browser collapses leave the bio and any earlier undo in place. DISPEL restores the original bio when the displayed bio differs from it.
+- Retry on a failed home page bio fetches only `bio.yaml`. Each section keeps the result of its latest request.
 
 ## timeline.yaml
 
@@ -35,7 +37,7 @@ Every content file is held to a shape (`frontend/src/config/contentSchema.ts`, #
 - `type`: `role`, `education` or `milestone`;
 - `title`, `organization` and `one_liner`;
 - `start_date` and `end_date`. A date is "Mon YYYY" (a three-letter month, e.g. "Nov 2025"), "YYYY", or `present` (any case). A bare year works quoted or not. Anything else fails, an unquoted ISO date (`2025-03-01`) included.
-- `domain` (optional): picks the organisation's logo, `site/public/logos/<domain>.png`, a self-hosted 64 px PNG (#178). With no file, there's no logo.
+- `domain` (optional) picks the organisation's logo, `site/public/logos/<domain>.png`, a self-hosted 64 px PNG (#178). On phones the logo appears in the marker beside the card. Without a logo, the marker uses the entry's type icon.
 - `skills` (optional): these light up as bubbles while the entry is on screen.
 
 **`skill_categories`**, each with a `color` and the `skills` in it.
@@ -48,29 +50,31 @@ If `timeline.yaml` won't load or doesn't fit, the journey section says so, namin
 ## projects/
 
 **`index.yaml`** lists which project files the site shows, in the order it shows them (#190), each as a lowercase file name (`my-project.yaml`), once.
-- A file it doesn't list is shown nowhere.
+- The site and the API's GitHub repo catalogue read only the listed files.
 - But it's still public: everything in `site/public/` is served as is.
 - **`featured`** (optional): one of the files it lists, shown first and larger, on `/` and `/projects`. A file it doesn't list fails. The projects' loading skeleton draws a featured card, so a site that features none sees its cards move up as they arrive; `site.example/` features one.
 
 Home shows the featured project first when configured, followed by up to six other projects in index order. Its trailing “all projects” link appears when more projects are available on the full index.
 
-The build validates the index and its listed files with the same reader the browser uses. It writes their exact text into `/content/projects/catalogue.json` and uses the same records for prerendered pages and the sitemap. Vite generates the catalogue on demand during development. Keep editing the YAML and leave `catalogue.json` to the generator. When the catalogue fails to load, the home section, project index and project details offer a retry.
+The build validates the index and its listed files with the same reader the browser uses. It writes their exact text into `/content/projects/catalogue.json` and uses the same records for prerendered pages and the sitemap. Vite generates the catalogue on demand during development. If a listed file is invalid, the dev server still serves the page shell and reports the filename in the failed catalogue response. Keep editing the YAML and leave `catalogue.json` to the generator. When the catalogue fails to load, the home section, project index and project details offer a retry.
 
 **Each project file:**
-- **`id`:** a lowercase slug (`my-project`) unique among the files in the index. It sets the URL, `/projects/<id>`, and may differ from the YAML filename. A duplicate fails validation and names both files and their shared route.
+- **`id`:** a lowercase slug (`my-project`) unique among the files in the index. It sets the URL, `/projects/<id>`, and may differ from the YAML filename. A duplicate fails validation and names both files and their shared route. The IDs `claudlobby` and `shuffify` are reserved for redirects to `/projects/claudfather` and `/projects/raccoon`. A collision fails validation and names the file and the redirect destination.
 - **`title`, `description` and `category`:** required. The description is shared by the homepage, project index, standard detail page and metadata; keep it short and specific.
 - **`detail_notes`** (optional): a YAML sequence of one or more nonempty plain-text paragraphs, displayed in order below the description on standard detail pages. All project YAML is public.
 - **`url`** (optional): the main link, `https`. Without one, the project page's link falls back to `demo`, then `github`. With none of the three, the page shows no link, and its schema names the page itself.
 - **`brand`** (optional): a key from `frontend/src/content/projectPresentation.ts`. It supplies the mark and colors on both lists and standard detail headers. All seven projects on crog.gg use brands. The shared module owns card labels and color bindings, `palette.ts` owns raw colors, and `components/common/ProjectMark.tsx` owns the marks. The dedicated Benzo, Claudfather and Groundskeeper pages reuse those marks too.
 - **`icon`** (optional, legacy): one emoji, written as a YAML escape (`icon: "\U0001F680"`). Existing forks still render it when no brand is selected. Without either field, the mark uses the title's first letter. All marks are decorative; project names remain the accessible link names.
 - **`technologies`** (optional): the list shows them all, in order.
-- **`github`** (optional): a public repo of the site's GitHub owner (`github.username` in `site/site.yaml`, or one of its `allowed_owners`). The API serves no one else's, so another owner's repo shows no stats or README, and `npm run site:check` fails, unless the project has a page of its own (below), which shows neither. Without `github`, a `url` that is a GitHub repo is used instead. The standard page puts the full README in a disclosure alongside a link to its GitHub source. Link to `#readme` to open the disclosure directly.
+- **`github`** (optional): a public repo of the site's GitHub owner (`github.username` in `site/site.yaml`, or one of its `allowed_owners`). The API serves no one else's, so another owner's repo shows no stats or README, and `npm run site:check` fails, unless the project has a page of its own (below), which shows neither. Without `github`, the panels use the authored `url` when it links to a GitHub repo. A `demo` can supply the visit link and never supplies a repo for the panels. The standard page puts the full README in a disclosure alongside a link to its GitHub source. Link to `#readme` to open the disclosure directly.
 - **`demo`** (optional): when it differs from `url` and isn't on github.com, the page embeds it. Its exact origin must then be in `frame-src` in `vercel.json`, or the frame is blocked.
 - **`status`** (optional): `active`, `archived` or `experimental`, on the project's page; its card in the list names it when it isn't `active`.
 - **`share_card`** (optional): the project page's own link preview, where it isn't the site's card: `path` (a PNG in `site/public/`), `width`, `height`, and `alt`, the card's words. Like the site's card, the PNG at `/<name>.png` is rendered from `site/<name>.html` by `node scripts/og-image/render.mjs` (from `frontend/`). `npm run site:check` holds the PNG to its size and, where the site keeps the source, the alt to the source's headline and the line under it (its `h1`, then its `.sub`), and fails on a source that renders a card nothing names.
 - **`category`:** on the project's page, beside its status; the raw value is shown.
 - Nothing else: `order`, `featured`, `tags` and `image` were never shown and are gone (#190), so a file that still has one fails, naming it. (Which project is featured is `index.yaml`'s call.)
 - **A page of its own:** a project whose id `frontend/src/content/ownPages.ts` lists shows its own page (`projectPages.ts`) instead of the standard one, as Claudfather's does. Claudfather's wears its org's look: its mark is Claudfather's avatar cropped to its medallion (`site/photos/originals/claudfather.jpg`, made into `site/public/profile-photos/claudfather-*.webp` like the photos, which `npm run site:check` finds when the site lists Claudfather), and its `share_card` is `site/public/claudfather-card.png`, from `site/claudfather-card.html`.
+
+The standard detail page loads the Markdown renderer on README expansion or when a README fragment is followed. Repository topics, when available, have their own disclosure.
 
 Benzo also has a page of its own. Its evergreen portfolio story lives in `frontend/src/content/benzo.ts`; its card and metadata still use `projects/benzo.yaml`. The page derives its website, Releases, source and issue links from that project file. It uses the product's paper/rose/pill palette from `palette.ts`, within the site's light/dark navigation. Current demo and installation guidance stay on the product site; the portfolio does not embed a second app simulation or fetch the repository README. Keep physical sleep/recovery claims qualified and do not promise heat, fan or battery improvements.
 
@@ -106,7 +110,7 @@ Read when the dev server, the build or the tests start, checked, and served to t
 - **`hero.photos`:** base paths in `site/public/profile-photos/`; one is picked at random.
 - **`hero.labels`:** the home hero's link text: `projects` opens `/projects`; `contact` jumps to the contact section. Both labels are required. Forks updating from an older version can copy the `labels` block from `site.example/site.yaml`.
 - **`regenerate`:** the rewrite button (SUMMON NEW LORE here), which the API reads too (#189). It stays required with `features.regenerate: off`.
-  - `labels`: the button's words, idle (`button`), while it works (`busy`), and the undo (`reset`). The rewrite is told to leave `button` as it is, since the About text's last line names it.
+  - `labels`: the button's words, idle (`button`), while it works (`busy`), and the undo (`reset`).
   - `persona`: `name_variants` (the rewritten name keeps one of these) and `pronouns` (`he`, `she` or `they`, the default).
   - `style_rules` (optional): sentences asked of every rewrite, word for word. A request, not a check. Keep them narrow: casing, formality and voice are the register's to choose, so a rule such as "write in lowercase" fights every register the button picks. A mark that is wrong in every register (the owner's em-dash rule) is the kind that works.
 - **`contact`:** the contact section's `heading` and `text`.
@@ -128,7 +132,7 @@ The `/projects/claudlobby` compatibility route redirects to `/projects/claudfath
   - the music player's origin is in the CSP;
   - none of `site.yaml`'s distinctive values (the name, email, host, site name, page descriptions, social URLs and player) is typed into the code;
   - the projects: at least one, each in a category, a supported brand or legacy emoji (or a title initial), repos of the site's owner (a project with a page of its own shows no GitHub panels, so its repo may be anyone's), Claudfather's file naming no other model provider when the site lists it, Groundskeeper's promising no session moves, complete history, automatic account switching or unattended cleanup, and naming no scheduling or rebuilds, when the site lists it, and a `frame-src` entry for an embedded demo;
-  - the About copy is at least one paragraph and, unless `features.regenerate` is `off`, ends on the sign-off that names the button (`regenerate.labels.button`);
+  - the About copy is at least one paragraph, and `regenerate_invitation` names the button (`regenerate.labels.button`) when authored;
   - each link-preview card, the site's and any project's, is a PNG at the size its head declares; where its source is in `site/`, its alt says what the card says; and neither uses an em-dash;
   - the Person schema's role matches the timeline's current one.
 - **The unit tests** read `site.example/`, a fictional site, so they test the code and not anyone's content. A content file that doesn't fit its shape, a project id that can't be a page's URL among them, fails the build and `npm run site:check` (`config/contentSchema.ts`).

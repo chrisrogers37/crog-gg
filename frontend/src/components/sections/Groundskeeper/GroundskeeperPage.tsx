@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { Project } from "../../../types";
 import { groundskeeper } from "../../../content/groundskeeper";
 import { EXTERNAL } from "../../../content/links";
-import { githubRepo, githubUrl } from "../../../utils/projectLinks";
+import { projectSourceRepo, githubUrl } from "../../../utils/projectLinks";
 import { OwnPageLoadingHero } from "../../common/OwnPageLoadingHero";
 import { SproutMark } from "../../common/ProjectMark";
 import "../../../styles/ownPage.css";
@@ -17,7 +17,7 @@ export function GroundskeeperLoadingHero({ children }: { children: ReactNode }) 
 }
 
 export function GroundskeeperPage({ project }: { project: Project }) {
-  const repo = githubRepo(project);
+  const repo = projectSourceRepo(project);
   const source = repo ? githubUrl(repo) : undefined;
   const { examples, areas, routes, limits, release } = groundskeeper;
 

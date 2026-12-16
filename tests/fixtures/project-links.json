@@ -1,0 +1,44 @@
+[
+  {
+    "case": "keeps a demo-only GitHub link as a visit destination",
+    "yaml": "demo: https://github.com/octocat/demo-only\n",
+    "repo": null,
+    "visit": "https://github.com/octocat/demo-only"
+  },
+  {
+    "case": "uses a repo link for both purposes when it is the only link",
+    "yaml": "github: https://github.com/octocat/repo-only\n",
+    "repo": {"owner": "octocat", "name": "repo-only"},
+    "visit": "https://github.com/octocat/repo-only"
+  },
+  {
+    "case": "uses an authored repo URL and drops the .git suffix for discovery",
+    "yaml": "url: https://github.com/OctoCat/Spoon-Knife.git\n",
+    "repo": {"owner": "OctoCat", "name": "Spoon-Knife"},
+    "visit": "https://github.com/OctoCat/Spoon-Knife.git"
+  },
+  {
+    "case": "prefers a demo for visiting and github for repo discovery",
+    "yaml": "demo: https://demo.example.com\ngithub: https://github.com/octocat/dotted.name/tree/main\n",
+    "repo": {"owner": "octocat", "name": "dotted.name"},
+    "visit": "https://demo.example.com"
+  },
+  {
+    "case": "prefers URL for visiting and github for repo discovery when all three are authored",
+    "yaml": "url: https://github.com/octocat/from-url\ndemo: https://github.com/octocat/from-demo\ngithub: https://github.com/octocat/from-github\n",
+    "repo": {"owner": "octocat", "name": "from-github"},
+    "visit": "https://github.com/octocat/from-url"
+  },
+  {
+    "case": "keeps a non-repo URL ahead of a GitHub demo",
+    "yaml": "url: https://example.com\ndemo: https://github.com/octocat/demo-only\n",
+    "repo": null,
+    "visit": "https://example.com"
+  },
+  {
+    "case": "keeps both destinations absent for a project with no links",
+    "yaml": "",
+    "repo": null,
+    "visit": null
+  }
+]

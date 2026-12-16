@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { deferred } from "../../test/deferred";
 import { makeBio } from "../../test/builders";
 
 /**
  * The load -> revert round trip, which is the half of the critical path the
  * regenerate suite does not reach.
  *
- * These two actions are coupled in a way that hides bugs: `loadContent` is the
- * only writer of originalBio, and `resetContent` is its only reader. So a fault in the load is invisible
+ * These two actions are coupled in a way that hides bugs: a successful bio load
+ * captures originalBio, and `resetContent` is its only reader. So a fault in the load is invisible
  * until a visitor presses DISPEL ENCHANTMENT, possibly much later and with no
  * error anywhere in between. Pinning them apart is not enough -- the round
  * trip itself is asserted below.
@@ -45,7 +46,7 @@ const blankStore = () =>
     showcase: null,
     originalBio: null,
     loads: { bio: "loading", timeline: "loading", projects: "loading" },
-    regenerationError: null,
+    regenerationMessage: null,
     hasModifiedContent: false,
   });
 
@@ -162,6 +163,53 @@ describe("reloading one part (#190 M23)", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
+  it("recovers and captures the bio without restarting other content requests", async () => {
+    loadBio.mockRejectedValueOnce(new Error("bio request failed")).mockResolvedValueOnce(BIO);
+    const timeline = deferred<typeof TIMELINE>();
+    loadTimeline.mockReturnValueOnce(timeline.promise);
+    loadProjects.mockResolvedValueOnce(PROJECTS);
+    loadShowcase.mockResolvedValueOnce([]);
+
+    const loading = useContentStore.getState().loadContent();
+    await vi.waitFor(() => expect(useContentStore.getState().loads.bio).toEqual({ error: "bio request failed" }));
+    await useContentStore.getState().reloadBio();
+
+    const recovered = useContentStore.getState();
+    expect(recovered.bio).toEqual(BIO);
+    expect(recovered.originalBio).toEqual(BIO);
+    expect(recovered.loads.bio).toBe("ready");
+    expect(loadTimeline).toHaveBeenCalledTimes(1);
+    expect(loadProjects).toHaveBeenCalledTimes(1);
+    expect(loadShowcase).toHaveBeenCalledTimes(1);
+
+    timeline.resolve(TIMELINE);
+    await loading;
+    expect(useContentStore.getState().timeline).toEqual(TIMELINE);
+  });
+
+  it("ignores superseded content successes and failures", async () => {
+    const firstBio = deferred<typeof BIO>();
+    const firstTimeline = deferred<typeof TIMELINE>();
+    const firstProjects = deferred<typeof PROJECTS>();
+    const firstShowcase = deferred<{ src: string; alt: string }[]>();
+    loadBio.mockReturnValueOnce(firstBio.promise).mockResolvedValueOnce(BIO);
+    loadTimeline.mockReturnValueOnce(firstTimeline.promise).mockResolvedValueOnce(TIMELINE);
+    loadProjects.mockReturnValueOnce(firstProjects.promise).mockResolvedValueOnce(PROJECTS);
+    loadShowcase.mockReturnValueOnce(firstShowcase.promise).mockResolvedValueOnce([]);
+
+    const loading = useContentStore.getState().loadContent();
+    await useContentStore.getState().loadContent();
+    const newest = useContentStore.getState();
+
+    firstBio.resolve({ ...BIO, about_text: "old bio" });
+    firstTimeline.reject(new Error("late timeline failure"));
+    firstProjects.resolve([]);
+    firstShowcase.resolve([{ src: "/profile-photos/old", alt: "old" }]);
+    await loading;
+
+    expect(useContentStore.getState()).toBe(newest);
+  });
+
   it("shows the timeline's wait, then what came", async () => {
     useContentStore.setState({ loads: { bio: "ready", timeline: { error: "x" }, projects: "ready" } });
     let resolve!: (value: typeof TIMELINE) => void;
@@ -216,7 +264,7 @@ describe("resetContent", () => {
       }),
       originalBio: BIO,
       hasModifiedContent: true,
-      regenerationError: "stale transient",
+      regenerationMessage: "stale transient",
     });
 
     useContentStore.getState().resetContent();
@@ -224,7 +272,7 @@ describe("resetContent", () => {
     const s = useContentStore.getState();
     expect(s.bio).toEqual(BIO);
     expect(s.hasModifiedContent).toBe(false);
-    expect(s.regenerationError).toBeNull();
+    expect(s.regenerationMessage).toBeNull();
   });
 
   it("refuses when nothing has loaded, rather than blanking the page", () => {
