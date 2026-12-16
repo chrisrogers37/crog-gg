@@ -14,8 +14,7 @@ import { RouteError } from "./pages/RouteError";
 import { lazyPage } from "./utils/lazyPage";
 
 // Lazy-loaded pages: the home page carries its sections and motion, and its
-// chunk loads beside the content fetch; the project pages react-markdown and
-// highlight.js
+// chunk loads beside the content fetch; the README renderer loads on demand.
 const HomePage = lazyPage(() =>
   import("./pages/Home/HomePage").then((m) => ({
     default: m.HomePage,
