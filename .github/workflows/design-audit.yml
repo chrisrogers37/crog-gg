@@ -49,6 +49,10 @@ jobs:
           echo "PR_SHA=$(git -C pr rev-parse HEAD)" >> "$GITHUB_ENV"
           echo "MAIN_SHA=$(git -C main rev-parse HEAD)" >> "$GITHUB_ENV"
 
+      - name: Test the comparison gate
+        working-directory: pr/.github/design-audit
+        run: node --test bite.test.mjs
+
       - name: Build the branch's frontend
         id: build_pr
         working-directory: pr/frontend
@@ -117,30 +121,45 @@ jobs:
         working-directory: pr/.github/design-audit
         run: node lighthouse.mjs
 
-      # Prove the spec bites: the branch's phone spec and config run against main, where the tests the branch adds have
-      # to fail. Main's own phone spec is listed first, before the copy, so the check can tell its tests from those.
+      # List main's original spec before copying the branch's version. The
+      # comparison requires a valid baseline and the reports from a real run.
       - name: List the tests of main's own phone spec
+        id: bite_list
         if: ${{ !cancelled() && steps.build_main.outcome == 'success' }}
+        working-directory: main/frontend
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ env.OUT }}/bite-main-list.json
         run: |
-          if [ -f main/frontend/e2e/phone.spec.ts ]; then (cd main/frontend && npx playwright test e2e/phone.spec.ts --list --reporter=json > ../../out/bite-main-list.json) || true; fi
+          if [ ! -f e2e/phone.spec.ts ]; then
+            echo "Main's phone spec is missing." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          npx playwright test e2e/phone.spec.ts --project=chromium --project=webkit --list --reporter=json
 
       - name: Copy the phone spec, its fixtures, button list and config into main's checkout
         id: bite_copy
-        if: ${{ !cancelled() && steps.build_main.outcome == 'success' && hashFiles('pr/frontend/e2e/phone.spec.ts') != '' }}
+        if: ${{ !cancelled() && steps.bite_list.outcome == 'success' }}
         run: |
+          if [ ! -f pr/frontend/e2e/phone.spec.ts ]; then
+            echo "The branch's phone spec is missing." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           cp pr/frontend/e2e/phone.spec.ts pr/frontend/e2e/fixtures.ts main/frontend/e2e/
           cp pr/frontend/e2e/own-page-buttons.json main/frontend/e2e/own-page-buttons.json
           cp pr/frontend/playwright.config.ts main/frontend/playwright.config.ts
 
-      # The config starts main's dev server and a preview of its build itself. The expected failures must not end the step.
+      # Assertions are expected to fail. The next step interprets the retained
+      # report and its assertion evidence, including infrastructure failures.
       - name: Run the phone spec against main
-        if: ${{ !cancelled() && steps.browsers.outcome == 'success' && steps.bite_copy.outcome == 'success' && hashFiles('pr/frontend/e2e/phone.spec.ts') != '' }}
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' && steps.bite_copy.outcome == 'success' }}
         timeout-minutes: 20
         working-directory: main/frontend
-        run: npx playwright test e2e/phone.spec.ts --project=chromium --project=webkit --reporter=json > ../../out/bite.json || true
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ env.OUT }}/bite.json
+        run: npx playwright test e2e/phone.spec.ts --project=chromium --project=webkit --reporter="json,$PR_ROOT/.github/design-audit/bite-assertions.mjs" || true
 
-      - name: Check that the tests that must fail on main did
-        if: ${{ !cancelled() && steps.browsers.outcome == 'success' && steps.bite_copy.outcome == 'success' && hashFiles('pr/frontend/e2e/phone.spec.ts') != '' }}
+      - name: Check the phone spec against main
+        if: ${{ !cancelled() && steps.build_main.outcome == 'success' }}
         working-directory: pr/.github/design-audit
         run: node bite.mjs
 

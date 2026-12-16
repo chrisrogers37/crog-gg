@@ -10,7 +10,7 @@ Run `npm install` once at the root of each checkout or worktree. It installs the
 
 ## Before you open a PR
 
-Run what CI runs. None of it needs a secret.
+Run the checks below. CI uses `npm run test:coverage` for the unit and site checks to report and enforce coverage. The quicker local command runs the same tests. None of it needs a secret.
 
 | Check | Command | From |
 |---|---|---|

@@ -3,6 +3,7 @@
 No deployment is contacted and the fixture credentials are invented.
 """
 
+import hashlib
 import json
 import os
 import subprocess
@@ -22,19 +23,35 @@ def sitemap(*paths):
     return f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{locations}</urlset>'
 
 
+CATALOGUE = {
+    "index.yaml": 'projects: ["file.yaml", "second.yaml"]',
+    "file.yaml": 'id: "project-id"',
+    "second.yaml": 'id: "second-id"',
+}
+CATALOGUE_JSON = json.dumps(CATALOGUE)
+HEALTH_CHECKS = {
+    "openai_key": True,
+    "redis_configured": True,
+    "redis_ping": False,
+    "github_token": False,
+    "github_quota": True,
+}
+
+
 DEPLOYED_ASSETS = {
     "/": ["200", "text/html", "<h1>Home</h1>"],
     "/content/projects/index.yaml": ["200", "text/yaml", 'projects: ["file.yaml"]'],
     "/content/projects/file.yaml": ["200", "text/yaml", 'id: "project-id"'],
-    "/content/projects/catalogue.json": [
+    "/content/projects/catalogue.json": ["200", "application/json", CATALOGUE_JSON],
+    "/content/projects/catalogue.json.sha256.txt": [
         "200",
-        "application/json",
-        json.dumps({"index.yaml": 'projects: ["file.yaml"]', "file.yaml": 'id: "project-id"'}),
+        "text/plain",
+        hashlib.sha256(CATALOGUE_JSON.encode()).hexdigest() + "\n",
     ],
     "/content/bio.yaml": ["200", "text/yaml", "biography: example"],
     "/sitemap.xml": ["200", "application/xml", sitemap("/", "/projects", "/projects/project-id")],
     "/projects/project-id": ["200", "text/html", "<h1>Project</h1>"],
-    "/api/health": ["503", "application/json", '{"checks": {}}'],
+    "/api/health": ["503", "application/json", json.dumps({"ok": False, "checks": HEALTH_CHECKS})],
 }
 
 
@@ -217,7 +234,7 @@ def test_smoke_uses_the_sitemap_path_on_the_verified_host(run_step, index, recor
     }
     result, _, _, requests = run_step(job="smoke", RESPONSES=json.dumps(assets))
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "ok    /content/projects/catalogue.json contains an index and project text" in result.stdout
+    assert "ok    /content/projects/catalogue.json matches the build's validated catalogue" in result.stdout
     assert f"ok    a project deep link ({path}) returns 200" in result.stdout
     assert f"https://deployment.example{path}\n" in requests
     assert "/content/projects/file.yaml" not in requests
@@ -246,17 +263,36 @@ def test_smoke_uses_the_sitemap_path_on_the_verified_host(run_step, index, recor
         (
             "/content/projects/catalogue.json",
             ["200", "application/json", '{"index.yaml":'],
-            "/content/projects/catalogue.json is missing a usable catalogue",
+            "/content/projects/catalogue.json does not match the build's validated catalogue",
         ),
         (
             "/content/projects/catalogue.json",
             ["200", "application/json", "{}"],
-            "/content/projects/catalogue.json is missing a usable catalogue",
+            "/content/projects/catalogue.json does not match the build's validated catalogue",
         ),
         (
             "/content/projects/catalogue.json",
             ["200", "application/json", '{"index.yaml": "projects: []"}'],
-            "/content/projects/catalogue.json is missing a usable catalogue",
+            "/content/projects/catalogue.json does not match the build's validated catalogue",
+        ),
+        (
+            "/content/projects/catalogue.json",
+            [
+                "200",
+                "application/json",
+                json.dumps({key: value for key, value in CATALOGUE.items() if key != "second.yaml"}),
+            ],
+            "/content/projects/catalogue.json does not match the build's validated catalogue",
+        ),
+        (
+            "/content/projects/catalogue.json",
+            ["200", "application/json", json.dumps(CATALOGUE | {"second.yaml": "title: ["})],
+            "/content/projects/catalogue.json does not match the build's validated catalogue",
+        ),
+        (
+            "/content/projects/catalogue.json.sha256.txt",
+            ["404", "text/plain", ""],
+            "/content/projects/catalogue.json.sha256.txt returns 200",
         ),
         ("/projects/project-id", ["404", "text/html", ""], "a project deep link (/projects/project-id) returns 200"),
     ],
@@ -267,7 +303,35 @@ def test_smoke_reports_errors_and_keeps_checking(run_step, path, response, failu
     assert f"FAIL  {failure}" in result.stdout
     assert "ok    /content/bio.yaml returns 200" in result.stdout
     assert "ok    an unknown path returns 404" in result.stdout
-    assert "ok    /api/health answers JSON (503)" in result.stdout
+    assert "ok    /api/health answers with its health contract (503)" in result.stdout
     if path in {"/content/projects/index.yaml", "/content/projects/catalogue.json"}:
         assert "ok    a project deep link (/projects/project-id) returns 200" in result.stdout
     assert_protected_requests_stay_on_deployment(requests)
+
+
+@pytest.mark.parametrize(
+    ("status", "environment", "ok", "override", "valid"),
+    [
+        ("200", "Production", True, {"redis_ping": True}, True),
+        ("200", "Preview", True, {"redis_ping": True, "github_local_availability": True}, True),
+        ("503", "Preview", False, {}, True),
+        ("503", "Production", False, {}, False),
+        ("503", "Preview", True, {}, False),
+        ("200", "Preview", False, {}, False),
+        ("404", "Preview", True, {}, False),
+        ("200", "Production", 1, {}, False),
+        ("200", "Production", True, {"redis_ping": 1}, False),
+        ("200", "Production", True, {"unexpected": float("nan")}, False),
+        ("503", "Preview", False, {"github_quota": "empty"}, False),
+        ("503", "Preview", False, None, False),
+    ],
+)
+def test_health_contract(run_step, status, environment, ok, override, valid):
+    body = (
+        json.dumps({"ok": ok, "checks": HEALTH_CHECKS | override})
+        if override is not None
+        else '<html>Unavailable: "checks"</html>'
+    )
+    assets = {**DEPLOYED_ASSETS, "/api/health": [status, "application/json", body]}
+    result, _, _, _ = run_step(job="smoke", ENVIRONMENT=environment, RESPONSES=json.dumps(assets))
+    assert (result.returncode == 0) is valid, result.stdout + result.stderr

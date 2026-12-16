@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { Plugin } from "vite";
@@ -111,6 +112,11 @@ export function prerender(): Plugin[] {
         const { projects, catalogue } = await readCatalogue();
         const pages = landingPages(seo, projects);
         this.emitFile({ type: "asset", fileName: PROJECT_CATALOGUE_PATH.slice(1), source: catalogue });
+        this.emitFile({
+          type: "asset",
+          fileName: `${PROJECT_CATALOGUE_PATH.slice(1)}.sha256.txt`,
+          source: createHash("sha256").update(catalogue).digest("hex") + "\n",
+        });
         for (const page of pages) {
           const source = renderPage(seo, template, page);
           if (page.path === "/") index.source = source;
