@@ -40,7 +40,7 @@ Then check it:
 cd frontend && npm run site:check
 ```
 
-It holds your content to the site's rules: every file and photo it names exists, the projects link only your GitHub repos, the About text ends on the line that names the button, and none of your values is typed into the code.
+It holds your content to the site's rules: every file and photo it names exists, the projects link only your GitHub repos, the optional bio rewrite invitation names the button, and none of your values is typed into the code.
 
 ## 4. Run it
 

@@ -19,11 +19,13 @@
   object-position: top;
 }
 
-.about-text {
+.about-text,
+.regeneration-invitation {
   max-width: 680px;
 }
 
-.about-text p {
+.about-text p,
+.regeneration-invitation {
   margin: 0 0 1.1rem;
   font-size: 1.05rem;
   line-height: 1.7;
@@ -32,6 +34,10 @@
 
 .about-text p:last-child {
   margin-bottom: 0;
+}
+
+.regeneration-invitation {
+  margin: 1.1rem 0 0;
 }
 
 .regeneration-notice {

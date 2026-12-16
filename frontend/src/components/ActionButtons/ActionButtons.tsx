@@ -38,8 +38,7 @@ export function ActionButtons({
     cooldownTotal > 0 ? cooldownRemaining / cooldownTotal : 0;
   const sweepDegrees = sweepProgress * 360;
 
-  // The words are site.yaml's (#189); the API tells the rewrite to keep the
-  // button's, since the About text's last line names it.
+  // The words are site.yaml's (#189).
   const { labels } = site.regenerate;
   const buttonText = isRegenerating
     ? labels.busy

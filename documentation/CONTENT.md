@@ -25,9 +25,11 @@ Every content file is held to a shape (`frontend/src/config/contentSchema.ts`, #
 
 - **`display_name` and `tagline`:** the top of `/`. The tagline's first line is the headline, and the rest reads under it; with no tagline, the name is the headline.
 - **`about_text`:** the About section, as paragraphs separated by blank lines in one block string (`|`). The page keeps the breaks with `white-space: pre-line`, so write each paragraph on one line: a line break inside a paragraph shows on the page.
+- **`regenerate_invitation`** (optional): the line beside the regenerate button. Name the button using `regenerate.labels.button`. If a fork mentions the button in `about_text`, move that sentence here and keep the rest of the sign-off in `about_text`. The invitation appears only with the button and stays as authored through rewrites and reset.
 - **`location`** (optional): the contact section. It and `tagline` (optional) show only when set.
 - The email address and the links are in `site/site.yaml` (#188), not here.
-- SUMMON NEW LORE rewrites the bio's text: the name, the tagline, the About text and the location.
+- SUMMON NEW LORE applies a rewrite when it changes the name, tagline, About text or contact location as displayed. Extra spaces that the browser collapses leave the bio and any earlier undo in place. DISPEL restores the original bio when the displayed bio differs from it.
+- Retry on a failed home page bio fetches only `bio.yaml`. Each section keeps the result of its latest request.
 
 ## timeline.yaml
 
@@ -108,7 +110,7 @@ Read when the dev server, the build or the tests start, checked, and served to t
 - **`hero.photos`:** base paths in `site/public/profile-photos/`; one is picked at random.
 - **`hero.labels`:** the home hero's link text: `projects` opens `/projects`; `contact` jumps to the contact section. Both labels are required. Forks updating from an older version can copy the `labels` block from `site.example/site.yaml`.
 - **`regenerate`:** the rewrite button (SUMMON NEW LORE here), which the API reads too (#189). It stays required with `features.regenerate: off`.
-  - `labels`: the button's words, idle (`button`), while it works (`busy`), and the undo (`reset`). The rewrite is told to leave `button` as it is, since the About text's last line names it.
+  - `labels`: the button's words, idle (`button`), while it works (`busy`), and the undo (`reset`).
   - `persona`: `name_variants` (the rewritten name keeps one of these) and `pronouns` (`he`, `she` or `they`, the default).
   - `style_rules` (optional): sentences asked of every rewrite, word for word. A request, not a check. Keep them narrow: casing, formality and voice are the register's to choose, so a rule such as "write in lowercase" fights every register the button picks. A mark that is wrong in every register (the owner's em-dash rule) is the kind that works.
 - **`contact`:** the contact section's `heading` and `text`.
@@ -130,7 +132,7 @@ The `/projects/claudlobby` compatibility route redirects to `/projects/claudfath
   - the music player's origin is in the CSP;
   - none of `site.yaml`'s distinctive values (the name, email, host, site name, page descriptions, social URLs and player) is typed into the code;
   - the projects: at least one, each in a category, a supported brand or legacy emoji (or a title initial), repos of the site's owner (a project with a page of its own shows no GitHub panels, so its repo may be anyone's), Claudfather's file naming no other model provider when the site lists it, Groundskeeper's promising no session moves, complete history, automatic account switching or unattended cleanup, and naming no scheduling or rebuilds, when the site lists it, and a `frame-src` entry for an embedded demo;
-  - the About copy is at least one paragraph and, unless `features.regenerate` is `off`, ends on the sign-off that names the button (`regenerate.labels.button`);
+  - the About copy is at least one paragraph, and `regenerate_invitation` names the button (`regenerate.labels.button`) when authored;
   - each link-preview card, the site's and any project's, is a PNG at the size its head declares; where its source is in `site/`, its alt says what the card says; and neither uses an em-dash;
   - the Person schema's role matches the timeline's current one.
 - **The unit tests** read `site.example/`, a fictional site, so they test the code and not anyone's content. A content file that doesn't fit its shape, a project id that can't be a page's URL among them, fails the build and `npm run site:check` (`config/contentSchema.ts`).
