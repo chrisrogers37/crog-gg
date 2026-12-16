@@ -7,6 +7,7 @@ Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepac
 ### Added
 
 - Journey opens with the lead engineer role at Balyasny Asset Management, starting in November 2026, with the firm's logo.
+- On phones, Journey once again connects the cards with a vertical line and circular company markers.
 
 ### Changed
 

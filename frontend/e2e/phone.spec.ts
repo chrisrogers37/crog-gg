@@ -23,8 +23,8 @@ const OWN_PAGE_BUTTONS: { path: string; name: string; family: string; hero: stri
  * standard project page can.
  *
  * - sizes: every control a visitor taps is a 44px target.
- * - left edges: the journey's and a README's text start on the page's gutter,
- *   level with the headings.
+ * - left edges: the journey's markers and a README's text start on the page's
+ *   gutter, level with the headings.
  * - pressed: a control on a screen that can't hover shows that it is pressed,
  *   with no underline, and shows nothing for a hover; a button on a brand's
  *   own surface keeps its label readable while pressed.
@@ -310,7 +310,7 @@ test.describe("left edges", () => {
       .toBe("level");
 
   for (const width of [360, 390] as const) {
-    test(`the journey's text is on the gutter, level with its heading, at ${width}px`, async ({
+    test(`the journey's markers follow the line beside the cards at ${width}px`, async ({
       page,
       isMobile,
     }) => {
@@ -321,7 +321,25 @@ test.describe("left edges", () => {
       await expect(page.locator("#journey .timeline-title").first()).toBeVisible({
         timeout: 15_000,
       });
-      await expectLevel(page, "#journey h2", "#journey .timeline-title");
+      const track = page.locator("#journey .timeline-line");
+      await expect(track).toBeVisible();
+      await expectLevel(page, "#journey h2", "#journey .timeline-dot");
+
+      const lineCenter = await track.evaluate((el) => {
+        const line = el.getBoundingClientRect();
+        return line.left + line.width / 2;
+      });
+      const entries = await page.locator("#journey .timeline-entry").evaluateAll((rows) =>
+        rows.map((row) => {
+          const marker = row.querySelector(".timeline-dot")!.getBoundingClientRect();
+          const card = row.querySelector(".timeline-card")!.getBoundingClientRect();
+          return { center: marker.left + marker.width / 2, right: marker.right, cardLeft: card.left };
+        }),
+      );
+      for (const entry of entries) {
+        expect(Math.abs(entry.center - lineCenter)).toBeLessThanOrEqual(1);
+        expect(entry.right).toBeLessThan(entry.cardLeft);
+      }
     });
 
     test(`a README's text is on the gutter, level with its heading, at ${width}px`, async ({
