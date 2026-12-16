@@ -1,23 +1,26 @@
 import type { SiteConfig } from "../config/schema";
 import type { Project } from "../types/Project";
 
+/** The destination of the primary link on the project page. */
+export const projectVisitUrl = ({ url, demo, github }: Pick<Project, "url" | "demo" | "github">) =>
+  url ?? demo ?? github;
+
 /**
- * The GitHub repo a project's page shows stats and a README for. It prefers the
- * explicit `github` field and falls back to `url` for entries whose primary
- * link is the repo itself: reading only `url` meant a declared `github` was
- * silently ignored, so any project pointing at a live app got no repo stats
- * and no docs. The API serves it by owner and name, for the owners site.yaml's
- * `github` allows (#189). A name may hold dots; a trailing `.git` isn't part
- * of it.
+ * The repo to show stats and a README for, from the authored `github` link
+ * or `url`. Keep dots in the name and remove a trailing `.git`.
  */
 export const githubRepo = (
-  project: Project,
+  project: Pick<Project, "github" | "url">,
 ): { owner: string; name: string } | null => {
   const match = (project.github || project.url)?.match(
     /github\.com\/([\w-]+)\/([\w.-]+?)(?:\.git)?(?:[/?#]|$)/,
   );
   return match ? { owner: match[1], name: match[2] } : null;
 };
+
+/** The repo for direct source and release links on a dedicated project page. */
+export const projectSourceRepo = (project: Pick<Project, "url" | "demo" | "github">) =>
+  githubRepo({ github: project.github, url: projectVisitUrl(project) });
 
 /** A repo's address on GitHub, the one place the site builds it. */
 export const githubUrl = ({ owner, name }: { owner: string; name: string }): string =>
@@ -30,7 +33,7 @@ export const githubUrl = ({ owner, name }: { owner: string; name: string }): str
 export const hasLiveDemo = (project: Project): boolean =>
   !!project.demo &&
   !project.demo.includes("github.com") &&
-  project.demo.replace(/\/$/, "") !== project.url?.replace(/\/$/, "");
+  project.demo.replace(/\/$/, "") !== projectVisitUrl(project)?.replace(/\/$/, "");
 
 /**
  * Whether the API serves this GitHub owner's repos: site.yaml's

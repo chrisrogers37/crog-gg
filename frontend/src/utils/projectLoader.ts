@@ -1,18 +1,12 @@
 import { record, text } from "../config/check";
-import { parseContent, projectIndexShape, projectShape, type RawProject } from "../config/contentSchema";
+import { parseContent, projectIndexShape, projectShape } from "../config/contentSchema";
+import { projectRedirects } from "../content/projectRedirects";
 import type { Project } from "../types/Project";
 import { fetchContent, parseYaml } from "./contentFile";
 
 const CATALOGUE_FILE = "projects/catalogue.json";
 export const PROJECT_CATALOGUE_PATH = `/content/${CATALOGUE_FILE}`;
 const catalogueShape = record(text);
-
-/** A project as the page shows it: `url` falls back to the demo, then the repo. */
-const toProject = ({ url, ...project }: RawProject, featured: boolean): Project => ({
-  ...project,
-  url: url ?? project.demo ?? project.github ?? "#",
-  featured,
-});
 
 /** The build and dev server serve the curated projects' exact authored texts. */
 export async function loadProjects(): Promise<Project[]> {
@@ -51,16 +45,18 @@ export const readProjects = async (
     );
   }
   const projects = await Promise.all(
-    index.projects.map(async (file) =>
-      toProject(
-        parseYaml(projectShape, await read(file), `content/projects/${file}`),
-        file === index.featured,
-      ),
-    ),
+    index.projects.map(async (file) => ({
+      ...parseYaml(projectShape, await read(file), `content/projects/${file}`),
+      featured: file === index.featured,
+    })),
   );
   const filesById = new Map<string, string>();
   for (const [i, project] of projects.entries()) {
     const file = index.projects[i];
+    const destination = projectRedirects.get(project.id);
+    if (destination) {
+      throw new Error(`content/projects/${file}: /projects/${project.id} is reserved and redirects to ${destination}`);
+    }
     const previous = filesById.get(project.id);
     if (previous !== undefined) {
       throw new Error(

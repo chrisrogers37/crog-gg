@@ -1,4 +1,6 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
+import { githubRepo, projectVisitUrl } from "./projectLinks";
+import projectLinkCases from "../../../tests/fixtures/project-links.json";
 import { PROJECT_CATALOGUE_PATH, loadProjects, readProjects } from "./projectLoader";
 
 const SPA_HTML = '<!doctype html><html lang="en"><body><div id="root"></div></body></html>';
@@ -30,9 +32,9 @@ describe("loadProjects", () => {
 
     const projects = await loadProjects();
 
-    expect(projects.map(({ id, featured, url }) => [id, featured, url])).toEqual([
-      ["shared", false, "#"],
-      ["other", true, "#"],
+    expect(projects.map(({ id, featured }) => [id, featured])).toEqual([
+      ["shared", false],
+      ["other", true],
     ]);
     expect(fetchMock.mock.calls).toEqual([[PROJECT_CATALOGUE_PATH]]);
   });
@@ -105,15 +107,10 @@ describe("readProjects", () => {
     expect(error.message).toContain("  - url: expected an https URL");
   });
 
-  it("falls back from url to the demo, then the repo", async () => {
-    const [repoOnly] = await readOne(`${VALID}github: https://github.com/a/b\n`);
-    expect(repoOnly.url).toBe("https://github.com/a/b");
-    const [both] = await readOne(`${VALID}demo: https://d.example\ngithub: https://github.com/a/b\n`);
-    expect(both.url).toBe("https://d.example");
-    const [explicit] = await readOne(`${VALID}url: https://u.example\ndemo: https://d.example\ngithub: https://github.com/a/b\n`);
-    expect(explicit.url).toBe("https://u.example");
-    const [noLinks] = await readOne(VALID);
-    expect(noLinks.url).toBe("#");
+  it.each(projectLinkCases)("$case", async (entry) => {
+    const [project] = await readOne(`${VALID}${entry.yaml}`);
+    expect(projectVisitUrl(project)).toBe(entry.visit ?? undefined);
+    expect(githubRepo(project)).toEqual(entry.repo);
   });
 
   it("checks links where the browser has no URL.canParse (Safari 16)", async () => {
@@ -159,12 +156,15 @@ describe("readProjects", () => {
     },
   );
 
-  it("ignores an unlisted draft with the same ID as a listed project", async () => {
-    const files: Record<string, string> = FILES;
+  it("ignores a malformed draft until the index lists it", async () => {
+    const files: Record<string, string> = { ...FILES, "draft.yaml": "title: [unfinished\n" };
     const read = vi.fn(async (file: string) => files[file]);
     const projects = await readProjects(read);
     expect(projects.map(({ id }) => id)).toEqual(["shared", "other"]);
-    expect(read).not.toHaveBeenCalledWith("unlisted.yaml");
+    expect(read).not.toHaveBeenCalledWith("draft.yaml");
+
+    files["index.yaml"] = "projects: [draft.yaml]";
+    await expect(readProjects(read)).rejects.toThrow("content/projects/draft.yaml");
   });
 
   it("keeps index.yaml's order", async () => {
