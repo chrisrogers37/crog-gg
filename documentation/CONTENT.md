@@ -37,7 +37,7 @@ Every content file is held to a shape (`frontend/src/config/contentSchema.ts`, #
 - `type`: `role`, `education` or `milestone`;
 - `title`, `organization` and `one_liner`;
 - `start_date` and `end_date`. A date is "Mon YYYY" (a three-letter month, e.g. "Nov 2025"), "YYYY", or `present` (any case). A bare year works quoted or not. Anything else fails, an unquoted ISO date (`2025-03-01`) included.
-- `domain` (optional): picks the organisation's logo, `site/public/logos/<domain>.png`, a self-hosted 64 px PNG (#178). With no file, there's no logo.
+- `domain` (optional) picks the organisation's logo, `site/public/logos/<domain>.png`, a self-hosted 64 px PNG (#178). On phones the logo appears in the marker beside the card. Without a logo, the marker uses the entry's type icon.
 - `skills` (optional): these light up as bubbles while the entry is on screen.
 
 **`skill_categories`**, each with a `color` and the `skills` in it.

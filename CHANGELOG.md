@@ -8,6 +8,7 @@ Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepac
 
 - Post-deploy smoke verifies the complete catalogue and the health response. The design audit checks for real test assertions on main, and the fork guide describes smoke eligibility and the required hero labels.
 - Journey opens with the lead engineer role at Balyasny Asset Management, starting in November 2026, with the firm's logo.
+- On phones, Journey once again connects the cards with a vertical line and circular company markers.
 
 ### Changed
 
