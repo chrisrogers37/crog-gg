@@ -99,7 +99,8 @@
     height: 64px;
   }
 
-  .about-text p {
+  .about-text p,
+  .regeneration-invitation {
     font-size: 0.95rem;
     line-height: 1.6;
   }
