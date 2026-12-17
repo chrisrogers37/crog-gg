@@ -2,6 +2,12 @@
 
 Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The site deploys continuously from `main`, so entries are grouped by date (US Eastern) rather than by version.
 
+## 2026-12-16
+
+### Added
+
+- Under the home page's projects heading, a line reads "making things i actually use every day". Each of the home page's `sections` in `site.yaml` can take an optional `intro`, a line shown under its heading; `site.example` sets none.
+
 ## 2026-12-15
 
 ### Added
