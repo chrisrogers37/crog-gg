@@ -27,6 +27,7 @@ from flask import Flask, jsonify, request
 from flask_cors import CORS
 
 from api._lib import rate_limit, redis_client
+from api._lib.contributions import contributions_reply
 from api._lib.github_proxy import (
     GH_GLOBAL_HOURLY_MAX,
     GH_GLOBAL_KEY,
@@ -981,6 +982,12 @@ def get_readme(repo_name, owner=None):
     # covers repos with no root README.md (.rst/.txt, non-standard casing). A repo
     # with neither answers 204 with no body.
     return _proxy_sub_resource(owner, repo_name, ("/contents/README.md", "/readme"), "readme")
+
+
+# github.username's contribution calendar for the last year (#369).
+@app.route("/api/v1/github/contributions", methods=["GET"])
+def get_contributions():
+    return contributions_reply()
 
 
 @app.errorhandler(413)

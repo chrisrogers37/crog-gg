@@ -5,6 +5,7 @@ import {
   fail,
   httpsUrl,
   list,
+  matching,
   nullable,
   object,
   oneOf,
@@ -111,6 +112,40 @@ const readmeReply = object(
   lenient,
 );
 
+/** GitHub's contribution levels, from none to the most, as the calendar names them. */
+export const CONTRIBUTION_LEVELS = [
+  "NONE",
+  "FIRST_QUARTILE",
+  "SECOND_QUARTILE",
+  "THIRD_QUARTILE",
+  "FOURTH_QUARTILE",
+] as const;
+
+export type ContributionLevel = (typeof CONTRIBUTION_LEVELS)[number];
+
+const contributionDay = object(
+  {
+    date: matching(/^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/, "a date (YYYY-MM-DD)"),
+    count,
+    level: oneOf(CONTRIBUTION_LEVELS),
+  },
+  lenient,
+);
+
+/**
+ * The owner's contribution calendar for the last year (#369), as the API's
+ * /contributions reads it from GitHub: the total, and each week's days.
+ */
+const contributionsReply = object(
+  {
+    total: count,
+    weeks: list(list(contributionDay, { min: 1 }), { min: 1 }),
+  },
+  lenient,
+);
+
+export type ContributionCalendar = ReturnType<typeof contributionsReply>;
+
 /** `reply` held to `check`, or the same failure as a 5xx. */
 function parseReply<T>(source: string, reply: unknown, check: Check<T>): T {
   const issues: string[] = [];
@@ -203,6 +238,36 @@ class GitHubService {
         downloadUrl: data.download_url,
       };
     });
+  }
+
+  /**
+   * The owner's contribution calendar for the last year, or null where the
+   * API has no token to read it with.
+   */
+  async getContributions(): Promise<ContributionCalendar | null> {
+    return this.cachedFetch("contributions", async () => {
+      const response = await fetch(`${this.baseUrl}/contributions`, {
+        credentials: "include",
+      });
+
+      // The API answers 204, with no body, where it has no token to read with.
+      if (response.status === 204) return null;
+
+      if (!response.ok) {
+        throw new Error(`Failed to fetch contributions: ${response.status}`);
+      }
+
+      return parseReply("The contributions reply", await response.json(), contributionsReply);
+    });
+  }
+
+  /**
+   * What getContributions last answered, however long ago, or undefined if it
+   * hasn't: a page that comes back draws the calendar in its first render,
+   * before anything reads where the cards under it sit.
+   */
+  peekContributions(): ContributionCalendar | null | undefined {
+    return this.cache.get("contributions")?.data as ContributionCalendar | null | undefined;
   }
 
   /**

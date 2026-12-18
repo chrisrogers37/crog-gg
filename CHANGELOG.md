@@ -1,6 +1,11 @@
 # Changelog
 
 Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The site deploys continuously from `main`, so entries are grouped by date (US Eastern) rather than by version.
+## 2026-12-18
+
+### Added
+
+- The home page's projects section opens with the GitHub contribution calendar for the last year: the total, then a square per day shaded by GitHub's contribution level in the site's blue, in both themes. Phones show the latest 18 weeks. The API reads it with the new `GITHUB_CONTRIBUTIONS_TOKEN`, and without the token, or when GitHub doesn't answer, the calendar stays hidden.
 
 ## 2026-12-15
 

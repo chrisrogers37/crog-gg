@@ -49,7 +49,7 @@ It holds your content to the site's rules: every file and photo it names exists,
 ## 5. Deploy
 
 1. Import your repo into Vercel. `vercel.json` sets the build, the output folder, the API rewrite and the headers. **No environment variable is needed**: with none, the site works, SUMMON NEW LORE is hidden (`GET /api/features`), and the project pages' GitHub panels call GitHub without a token (60 requests an hour).
-2. Optional, **the GitHub panels**: a `GITHUB_TOKEN` that can read public data only (CLAUDE.md has the settings) lifts that limit. `features.github: off` in `site/site.yaml` hides the panels instead.
+2. Optional, **the GitHub panels**: a `GITHUB_TOKEN` that can read public data only (CLAUDE.md has the settings) lifts that limit. `features.github: off` in `site/site.yaml` hides the panels instead. The home page's contribution calendar shows only with a `GITHUB_CONTRIBUTIONS_TOKEN` (the README's [table](README.md#environment-variables)).
 3. Optional, **SUMMON NEW LORE**:
    - `OPENAI_API_KEY`;
    - Upstash Redis, as the README's [Provisioning Upstash Redis](README.md#provisioning-upstash-redis) describes. The paid endpoint refuses to run unmetered (#113), so without Upstash the button stays hidden;
