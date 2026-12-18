@@ -12,7 +12,7 @@ import "./Contributions.css";
 type Day = ContributionCalendar["weeks"][number][number];
 
 /** How many of the latest weeks a phone shows; Contributions.css hides the rest. */
-const PHONE_WEEKS = 18;
+export const PHONE_WEEKS = 18;
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 

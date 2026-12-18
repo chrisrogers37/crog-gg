@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Contributions } from "../Contributions";
+import { Contributions, PHONE_WEEKS } from "../Contributions";
 import {
   githubService,
   type ContributionCalendar,
@@ -257,9 +257,11 @@ describe("Contributions.css", () => {
     }
   });
 
-  it("shows a phone the latest 18 weeks, with no motion anywhere", () => {
+  it("shows a phone the latest PHONE_WEEKS weeks, with no motion anywhere", () => {
     const phone = css.slice(css.indexOf("@media (max-width: 640px)"));
-    expect(phone).toContain(".contributions-week:nth-last-child(n + 19)");
+    // nth-last-child(n + N) hides every week N or more from the end: N is one past the weeks a phone shows.
+    const hidden = phone.match(/\.contributions-week:nth-last-child\(n \+ (\d+)\)/);
+    expect(Number(hidden?.[1])).toBe(PHONE_WEEKS + 1);
     expect(css).not.toMatch(/animation|transition/);
   });
 });
