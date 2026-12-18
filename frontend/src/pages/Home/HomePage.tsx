@@ -17,6 +17,7 @@ import { SEO } from "../../components/SEO";
 import { HOME_META } from "../../seo";
 import { AboutText } from "../../components/AboutText";
 import { ActionButtons } from "../../components/ActionButtons";
+import { Contributions } from "../../components/features/Contributions";
 import { ErrorBoundary } from "../../components/common/ErrorBoundary";
 import { LoadError } from "../../components/common/LoadError";
 import { PageSection } from "../../components/common/PageSection";
@@ -159,7 +160,12 @@ function HomeContent() {
       ) : (
         <Timeline data={timeline} />
       ),
-    projects: () => <ProjectList limit={HOME_PROJECTS} compact />,
+    projects: () => (
+      <>
+        <Contributions />
+        <ProjectList limit={HOME_PROJECTS} compact />
+      </>
+    ),
     music: () => <Music />,
   };
 

@@ -241,3 +241,76 @@ describe("githubService", () => {
     });
   });
 });
+
+describe("githubService.getContributions (#369)", () => {
+  /** A made-up calendar: a week that starts on a Thursday, as a year back from today does, then a full one. */
+  const CALENDAR = {
+    total: 50,
+    weeks: [
+      [
+        { date: "2025-12-18", count: 0, level: "NONE" },
+        { date: "2025-12-19", count: 3, level: "FIRST_QUARTILE" },
+        { date: "2025-12-20", count: 7, level: "SECOND_QUARTILE" },
+      ],
+      [
+        { date: "2025-12-21", count: 12, level: "THIRD_QUARTILE" },
+        { date: "2025-12-22", count: 28, level: "FOURTH_QUARTILE" },
+      ],
+    ],
+  };
+
+  beforeEach(() => {
+    githubService.clearCache();
+  });
+
+  it("reads the calendar from the API's own route", async () => {
+    globalThis.fetch = answer(CALENDAR);
+
+    await expect(githubService.getContributions()).resolves.toEqual(CALENDAR);
+    expect(fetch).toHaveBeenCalledWith("/api/v1/github/contributions", expect.any(Object));
+  });
+
+  it("gives null for the 204 the API answers without a token", async () => {
+    globalThis.fetch = vi.fn(async () => new Response(null, { status: 204 }));
+
+    await expect(githubService.getContributions()).resolves.toBeNull();
+  });
+
+  it("fails on an error status", async () => {
+    globalThis.fetch = vi.fn(async () => Response.json({ error: "GitHub is unavailable right now" }, { status: 502 }));
+
+    await expect(githubService.getContributions()).rejects.toThrow("Failed to fetch contributions: 502");
+  });
+
+  it.each([
+    ["a level GitHub doesn't name", { ...CALENDAR, weeks: [[{ date: "2025-12-18", count: 1, level: "MOST" }]] }],
+    ["a negative count", { ...CALENDAR, weeks: [[{ date: "2025-12-18", count: -1, level: "NONE" }]] }],
+    ["a date of another form", { ...CALENDAR, weeks: [[{ date: "Dec 18", count: 1, level: "NONE" }]] }],
+    ["a month that doesn't exist", { ...CALENDAR, weeks: [[{ date: "2025-13-01", count: 1, level: "NONE" }]] }],
+    ["a total that isn't a count", { ...CALENDAR, total: "50" }],
+    ["no weeks", { total: 50, weeks: [] }],
+    ["an empty week", { total: 50, weeks: [[]] }],
+  ])("fails on a reply with %s, as on an error status", async (_case, reply) => {
+    globalThis.fetch = answer(reply);
+
+    await expect(githubService.getContributions()).rejects.toThrow("The contributions reply has");
+  });
+
+  it("asks once in five minutes, and lets a page read the last answer at once", async () => {
+    globalThis.fetch = answer(CALENDAR);
+    expect(githubService.peekContributions()).toBeUndefined();
+
+    await githubService.getContributions();
+    await githubService.getContributions();
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(githubService.peekContributions()).toEqual(CALENDAR);
+  });
+
+  it("keeps no failed read for a page to show", async () => {
+    globalThis.fetch = vi.fn(async () => new Response(null, { status: 503 }));
+
+    await expect(githubService.getContributions()).rejects.toThrow();
+    expect(githubService.peekContributions()).toBeUndefined();
+  });
+});

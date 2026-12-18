@@ -116,6 +116,7 @@ git diff                # Review changes before commit
 | `/api/health`                            | GET    | Health checks for uptime monitors (200 / 503)       |
 | `/api/v1/github/repo/[<owner>/]<name>`   | GET    | GitHub repo details (allowed owners only)           |
 | `/api/v1/github/readme/[<owner>/]<name>` | GET    | GitHub README content (allowed owners only)         |
+| `/api/v1/github/contributions`           | GET    | The owner's contribution calendar, the last year    |
 
 ### Styling
 
@@ -215,6 +216,7 @@ Every absolute self-URL (canonical, `og:url`, `og:image`, JSON-LD, sitemap, robo
 The README's [table](README.md#environment-variables) lists them all. The token's scope matters enough to keep here:
 
 - `GITHUB_TOKEN` (optional): it raises the REST rate limit for the repo and README endpoints. Use a token that can only read public data: a classic PAT with **no scopes**, or a fine-grained token set to "Public repositories (read-only)". Any authenticated token gets the 5000/hr REST quota, so no scope is needed. Don't use `public_repo` (it can push to your public repos) or `repo`. The proxy endpoints (`repo` / `readme`) enforce a public-only check in code as defense-in-depth, but the token itself must not be able to read private repos.
+- `GITHUB_CONTRIBUTIONS_TOKEN` (optional): the home page's contribution calendar (`/api/v1/github/contributions`). A classic PAT of the owner's with **only `read:user`**, which lets the total count private contributions as the profile does; never `repo`. It is sent to GitHub alone: no reply carries it and no log line names it. Without it the endpoint answers 204 and the calendar stays hidden.
 
 ### CI
 
