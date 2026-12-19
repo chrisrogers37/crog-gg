@@ -6,7 +6,7 @@ export const projectBrands = {
   claudfather: { surface: claudfather.charcoal, ink: claudfather.cream, accent: claudfather.orange, link: claudfather.orangeDeep, darkLink: claudfather.orange },
   groundskeeper: { surface: groundskeeper.paper, ink: groundskeeper.ink, accent: groundskeeper.moss, link: groundskeeper.mossDeep, darkLink: groundskeeper.leaf },
   storydump: { surface: storydump.paper, ink: storydump.ink, accent: storydump.orange, link: storydump.orangeDeep, darkLink: storydump.orange },
-  raccoon: { surface: raccoon.base, ink: raccoon.ink, accent: raccoon.lime, link: raccoon.greenDeep, darkLink: raccoon.lime },
+  raccoon: { surface: raccoon.base, ink: raccoon.ink, accent: raccoon.lilac, link: raccoon.lilacDeep, darkLink: raccoon.lilac },
   benzo: { surface: benzo.paper, ink: benzo.ink, accent: benzo.rose, link: benzo.rose, darkLink: benzo.pillLight },
   "dead-redux": { surface: deadRedux.page, ink: deadRedux.ink, accent: deadRedux.amber, link: deadRedux.amberDeep, darkLink: deadRedux.amber },
   "really-personal-finance": { surface: reallyPersonalFinance.paper, ink: reallyPersonalFinance.ink, accent: reallyPersonalFinance.signal, link: reallyPersonalFinance.ink, darkLink: reallyPersonalFinance.inkDark },

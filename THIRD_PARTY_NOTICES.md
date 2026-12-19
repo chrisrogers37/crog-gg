@@ -2,14 +2,6 @@
 
 A few assets in this repository come from other projects and keep their own licenses, listed below. The rest of the code is covered by [LICENSE](LICENSE) (MIT), and the owner's personal content by [CONTENT-TERMS.md](CONTENT-TERMS.md).
 
-## Twemoji
-
-- **Files:** `site/public/favicon.ico`, `apple-touch-icon.png`, `icon-192.png` and `icon-512.png`, and any other icons derived from them.
-- **Source:** the "alien monster" emoji (U+1F47E, `1f47e.svg`) from Twemoji, https://github.com/jdecked/twemoji
-- **Copyright:** Twitter, Inc and other contributors.
-- **License:** [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
-- **Changes:** rasterized to 16, 32 and 48 px for the favicon, and to 180, 192 and 512 px on an opaque background for the app icons.
-
 ## Font Awesome Free
 
 - **Files:** the Spotify and Instagram icons (`SpotifyIcon` and `InstagramIcon`) in `frontend/src/components/common/SocialIcons.tsx`.
