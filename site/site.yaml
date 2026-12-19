@@ -106,6 +106,7 @@ sections:
     label: journey
   - id: projects
     label: projects
+    intro: making things i actually use every day
   - id: music
     label: music
 

@@ -128,6 +128,22 @@ describe("HomePage", () => {
     }
   });
 
+  it("puts a section's intro under its heading", () => {
+    const original = site.sections;
+    site.sections = original.map((section) =>
+      section.id === "projects" ? { ...section, intro: "a few things i made." } : section,
+    );
+    try {
+      loaded();
+      const section = document.getElementById("projects")!;
+      const heading = within(section).getByRole("heading", { level: 2 });
+      expect(heading.nextElementSibling).toHaveClass("page-lead");
+      expect(heading.nextElementSibling).toHaveTextContent("a few things i made.");
+    } finally {
+      site.sections = original;
+    }
+  });
+
   it("shows the featured project, the next six and a link to them all", () => {
     useContentStore.setState({
       projects: ["one", "two", "three", "four", "five", "six", "seven", "eight"].map((id) =>

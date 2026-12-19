@@ -204,8 +204,8 @@ function HomeContent() {
         </div>
       </section>
 
-      {site.sections.map(({ id, label }) => (
-        <PageSection key={id} id={id} heading={label}>
+      {site.sections.map(({ id, label, intro }) => (
+        <PageSection key={id} id={id} heading={label} intro={intro}>
           <ErrorBoundary compact>{sectionContent[id]()}</ErrorBoundary>
         </PageSection>
       ))}
