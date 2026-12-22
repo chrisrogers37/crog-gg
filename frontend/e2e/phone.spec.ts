@@ -22,7 +22,8 @@ const OWN_PAGE_BUTTONS: { path: string; name: string; family: string; hero: stri
  * fixture project (routeFixtureProject), so both sites show every control a
  * standard project page can.
  *
- * - sizes: every control a visitor taps is a 44px target.
+ * - sizes: every control a visitor taps is a 44px target, and each contact link
+ *   is as wide as the column at 768px and under.
  * - left edges: the journey's markers and a README's text start on the page's
  *   gutter, level with the headings.
  * - pressed: a control on a screen that can't hover shows that it is pressed,
@@ -268,6 +269,35 @@ test.describe("sizes", () => {
       await expectEachTapTarget(
         page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link"),
         "breadcrumb link",
+      );
+    });
+  }
+
+  // The contact links stack at 768px and under; at 769px they share lines.
+  for (const width of [...WIDTHS, 768, 769]) {
+    const stacked = width <= 768;
+    test(`${stacked ? "each" : "no"} contact link is as wide as the column at ${width}px`, async ({
+      page,
+      isMobile,
+    }) => {
+      test.skip(isMobile && width !== IPHONE_WIDTH, NOT_RESIZED);
+      await phoneAt(page, width, isMobile);
+      await page.goto("/");
+      const links = page.locator("#contact .link-row").getByRole("link");
+      await expect(links.first()).toBeVisible({ timeout: 15_000 });
+
+      // The column is the page's width inside its gutters.
+      const { column, widths } = await links.evaluateAll((els) => {
+        const main = document.querySelector("main")!;
+        const { paddingLeft, paddingRight } = getComputedStyle(main);
+        return {
+          column: main.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight),
+          widths: els.map((el) => el.getBoundingClientRect().width),
+        };
+      });
+      const full = widths.filter((link) => Math.abs(link - column) <= 1);
+      expect(full, `links of ${widths.join(", ")}px in a ${column}px column`).toHaveLength(
+        stacked ? widths.length : 0,
       );
     });
   }
