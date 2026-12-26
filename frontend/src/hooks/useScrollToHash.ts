@@ -1,6 +1,18 @@
 import { useEffect, useRef } from "react";
 import { fragmentId } from "../utils/fragmentId";
 
+const scrollKeys = ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "];
+
+// A link followed during loading can start a native smooth scroll. Keep its
+// final alignment while moving toward the section, even at the end of the page.
+function movingToward(hash: string, previous: number, current: number) {
+  const target = document.getElementById(fragmentId(hash));
+  if (!target) return false;
+  const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+  const offset = target.getBoundingClientRect().top - margin;
+  return Math.abs(offset) <= Math.abs(offset + current - previous) + 1;
+}
+
 /**
  * Brings a link's #section into view once the page has rendered it. The
  * browser looks for the target when the page loads, before content that
@@ -14,10 +26,58 @@ import { fragmentId } from "../utils/fragmentId";
  */
 export function useScrollToHash(ready: boolean, restore?: () => boolean) {
   const done = useRef(false);
+  // A nonzero position on arrival may already have been restored by the browser.
+  const cancelled = useRef(window.scrollY > 1 ? window.location.hash : undefined);
+
+  useEffect(() => {
+    if (ready || done.current) return;
+    let hash = window.location.hash;
+    let previous = window.scrollY;
+    let freshLink = false;
+
+    // The URL can change before the browser delivers hashchange.
+    const refresh = () => {
+      if (hash === window.location.hash) return;
+      hash = window.location.hash;
+      previous = window.scrollY;
+      freshLink = true;
+      cancelled.current = undefined;
+    };
+    const cancel = () => {
+      refresh();
+      cancelled.current = hash;
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.defaultPrevented && scrollKeys.includes(event.key)) cancel();
+    };
+    const onScroll = () => {
+      refresh();
+      const current = window.scrollY;
+      if (!hash || cancelled.current === hash || Math.abs(current - previous) <= 1) return;
+      if (!freshLink || !movingToward(hash, previous, current)) cancel();
+      previous = current;
+    };
+    const onResize = () => { previous = window.scrollY; };
+
+    const controller = new AbortController();
+    const options = { passive: true, signal: controller.signal };
+    window.addEventListener("hashchange", refresh, options);
+    window.addEventListener("resize", onResize, options);
+    window.addEventListener("scroll", onScroll, options);
+    window.addEventListener("wheel", cancel, options);
+    window.addEventListener("touchmove", cancel, options);
+    window.addEventListener("keydown", onKey, options);
+    return () => {
+      controller.abort();
+      // Readiness can beat a queued scroll event, including history restoration.
+      onScroll();
+    };
+  }, [ready]);
+
   useEffect(() => {
     if (!ready || done.current) return;
     done.current = true;
-    if (restore?.()) return;
+    if (restore?.() || cancelled.current === window.location.hash) return;
     const id = fragmentId(window.location.hash);
     if (id) document.getElementById(id)?.scrollIntoView();
   }, [ready, restore]);
