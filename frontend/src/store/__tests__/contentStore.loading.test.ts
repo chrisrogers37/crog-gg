@@ -39,7 +39,7 @@ describe("content read deadlines (#374)", () => {
     expect(state().loads).toEqual({ bio: "loading", timeline: "ready", projects: "ready" });
     expect(state().showcase).toBeNull();
     await vi.advanceTimersByTimeAsync(1);
-    expect(state().loads.bio).toEqual({ error: expect.stringContaining("bio.yaml") });
+    expect(state().loads.bio).toEqual({ error: expect.stringMatching(/bio\.yaml.*TimeoutError/) });
     expect(state().showcase).toEqual([]);
     await loading;
     for (const [url, init] of request.mock.calls) {
@@ -73,7 +73,7 @@ describe("content read deadlines (#374)", () => {
     expect(read).toHaveBeenCalledOnce();
     expect(state().loads.projects).toBe("loading");
     await vi.advanceTimersByTimeAsync(1);
-    expect(state().loads.projects).toEqual({ error: expect.stringContaining("catalogue.json") });
+    expect(state().loads.projects).toEqual({ error: expect.stringMatching(/catalogue\.json.*TimeoutError/) });
     expect(request.mock.calls[0][1]?.signal?.aborted).toBe(true);
     await loading;
 

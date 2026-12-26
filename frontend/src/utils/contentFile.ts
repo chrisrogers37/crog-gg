@@ -13,14 +13,16 @@ export async function fetchContent(file: string): Promise<string> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      controller.abort();
-      reject(controller.signal.reason);
+      // A deadline is a timeout even if cancelling the stream raises AbortError.
+      const timeout = new DOMException("", "TimeoutError");
+      reject(timeout);
+      controller.abort(timeout);
     }, CONTENT_TIMEOUT_MS);
   });
   const read = <T>(pending: Promise<T>) =>
     Promise.race([pending, deadline]).catch((error: unknown) => {
       throw new Error(
-        `content/${file} couldn't be fetched (${error instanceof Error ? error.message : String(error)})`,
+        `content/${file} couldn't be fetched (${error instanceof Error ? error.message || error.name : String(error)})`,
       );
     });
 
