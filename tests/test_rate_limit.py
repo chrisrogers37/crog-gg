@@ -126,7 +126,7 @@ def test_unusable_reply_fails_closed_and_is_logged(reply, caplog):
     assert any("rate limit unavailable" in r.getMessage() for r in caplog.records)
 
 
-@pytest.mark.parametrize("ttl", [None, True, False])
+@pytest.mark.parametrize("ttl", [None, True, False, -3, -1])
 def test_cooldown_read_needs_an_integer_ttl(ttl):
     with patch("api._lib.redis_client._post", return_value={"result": ttl}):
         with pytest.raises(rate_limit.RedisUnavailable):
@@ -164,6 +164,11 @@ def test_claim_cooldown_ok_nil(reply, remaining):
         pytest.param([{"result": None}, {"result": None}], id="no-ttl"),
         pytest.param([{"result": None}, {"result": False}], id="false-ttl"),
         pytest.param([{"result": "OK"}, {"result": True}], id="true-ttl-after-set"),
+        pytest.param([{"result": "OK"}, {"result": -2}], id="missing-after-set"),
+        pytest.param([{"result": "OK"}, {"result": -1}], id="unbounded-after-set"),
+        pytest.param([{"result": "OK"}, {"result": 0}], id="expired-after-set"),
+        pytest.param([{"result": "OK"}, {"result": 31}], id="excessive-after-set"),
+        pytest.param([{"result": None}, {"result": -3}], id="invalid-ttl"),
         pytest.param([{"result": "OK"}], id="short"),
     ],
 )
