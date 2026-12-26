@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, readmeAnswer, REPO_ANSWER, seedTheme, test } from "./fixtures";
 import { catalogueResponse, site } from "./site";
 import { PROJECT_CATALOGUE_PATH } from "../src/utils/projectLoader";
+import { deferred } from "../src/test/deferred";
 
 const files = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"];
 const repoUrl = (id: string) => `https://github.com/${site.github.username}/${id}`;
@@ -125,6 +126,38 @@ for (const source of ["/#projects", "/"]) {
     await expect(sectionLink(page, "delta")).toBeFocused();
   });
 }
+
+test("keyboard return works before the photo strip loads and never steals focus back", async ({ page, browserName }) => {
+  test.skip(!site.sections.some(({ id }) => id === "projects"), "This site has no home projects section");
+  const held = deferred<void>();
+  await page.route("**/content/showcase.yaml", async (route) => {
+    await held.promise;
+    const photo = { src: site.hero.photos[0], alt: "Fixture" };
+    await route.fulfill({ json: { images: [photo, photo, photo] } });
+  });
+  const timeline = page.waitForResponse("**/content/timeline.yaml");
+  await page.goto("/#projects");
+  await timeline;
+  const selected = sectionLink(page, "charlie");
+  await selected.evaluate((link) => link.scrollIntoView({ block: "center", behavior: "instant" }));
+  await selected.focus();
+  await settle(page);
+  const top = await measure(selected);
+  await page.keyboard.press("Enter");
+  await expect(footer(page)).toBeVisible();
+  await page.goBack();
+  await expect(selected).toBeFocused();
+  await expectPosition(page, selected, top);
+  await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+  const next = sectionLink(page, "delta");
+  await expect(next).toBeFocused();
+  await settle(page);
+  const nextTop = await measure(next);
+  held.resolve();
+  await expect(page.locator("#contact .image-showcase")).toBeAttached();
+  await expectPosition(page, next, nextTop);
+  await expect(next).toBeFocused();
+});
 
 test("keeps snapshots independent for home entries with identical URLs", async ({ page }) => {
   test.skip(!site.sections.some(({ id }) => id === "projects"), "This site has no home projects section");

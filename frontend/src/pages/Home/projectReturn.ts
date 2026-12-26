@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import { useEffect, useRef, type MouseEvent } from "react";
 import type { Location } from "react-router";
 
 const marker = "crogProjectReturn";
@@ -88,4 +88,17 @@ export function restoreProjectReturn() {
   window.scrollTo({ top: window.scrollY + delta, behavior: "instant" });
   if (eligible.restoreFocus) anchor.focus({ preventScroll: true });
   return true;
+}
+
+/** Restore keyboard navigation as soon as the row mounts. The later hash
+ * alignment must leave focus and scroll alone if the visitor has moved on. */
+export function useProjectReturn(linksReady: boolean) {
+  const restored = useRef(false);
+  useEffect(() => {
+    if (linksReady && eligible?.restoreFocus && !restored.current) {
+      restored.current = restoreProjectReturn();
+    }
+  }, [linksReady]);
+
+  return () => restored.current || restoreProjectReturn();
 }
