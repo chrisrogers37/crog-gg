@@ -109,6 +109,8 @@ def test_outage_is_logged_so_the_degradation_is_visible(caplog):
     [
         pytest.param({"error": "OOM command not allowed"}, id="refused-write"),
         pytest.param({"result": None}, id="nil"),
+        pytest.param({"result": False}, id="false"),
+        pytest.param({"result": True}, id="true"),
         pytest.param({"result": 3}, id="no-such-window"),
         pytest.param({"result": -1}, id="negative"),
         pytest.param({"result": [1, 0]}, id="not-a-number"),
@@ -124,8 +126,9 @@ def test_unusable_reply_fails_closed_and_is_logged(reply, caplog):
     assert any("rate limit unavailable" in r.getMessage() for r in caplog.records)
 
 
-def test_cooldown_read_needs_an_integer_ttl():
-    with patch("api._lib.redis_client._post", return_value={"result": None}):
+@pytest.mark.parametrize("ttl", [None, True, False])
+def test_cooldown_read_needs_an_integer_ttl(ttl):
+    with patch("api._lib.redis_client._post", return_value={"result": ttl}):
         with pytest.raises(rate_limit.RedisUnavailable):
             get_cooldown_remaining("k")
         assert get_cooldown_remaining("k", fail_open=True) == 0
@@ -159,6 +162,8 @@ def test_claim_cooldown_ok_nil(reply, remaining):
     [
         pytest.param([{"error": "OOM command not allowed"}, {"result": -2}], id="error"),
         pytest.param([{"result": None}, {"result": None}], id="no-ttl"),
+        pytest.param([{"result": None}, {"result": False}], id="false-ttl"),
+        pytest.param([{"result": "OK"}, {"result": True}], id="true-ttl-after-set"),
         pytest.param([{"result": "OK"}], id="short"),
     ],
 )

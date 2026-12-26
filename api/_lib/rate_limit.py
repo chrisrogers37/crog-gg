@@ -102,8 +102,8 @@ def check_and_consume(
             *limits.values(),
             *members,
         )
-        # Inside the try: an unreadable answer must fail like an outage.
-        if not (isinstance(full, int) and 0 <= full <= len(keys)):
+        # bool is an int subclass, but only integer 0 confirms a write.
+        if type(full) is not int or not 0 <= full <= len(keys):
             raise RuntimeError(f"EVAL replied {full!r}")
     except Exception as exc:
         logger.error("rate limit unavailable (keys=%s, fail_open=%s): %s", names, fail_open, exc)
@@ -138,7 +138,7 @@ def get_cooldown_remaining(key: str, fail_open: bool = False) -> int:
     """
     try:
         ttl = redis_client.command("TTL", key)
-        if not isinstance(ttl, int):
+        if type(ttl) is not int:
             raise RuntimeError(f"TTL replied {ttl!r}")
     except Exception as exc:
         logger.error("cooldown read unavailable (key=%s, fail_open=%s): %s", key, fail_open, exc)
@@ -159,10 +159,10 @@ def claim_cooldown(key: str, seconds: int) -> int:
     """
     try:
         claimed, ttl = redis_client.pipeline([["SET", key, "1", "NX", "EX", seconds], ["TTL", key]])
+        if claimed not in ("OK", None) or type(ttl) is not int:
+            raise RuntimeError(f"SET NX replied {claimed!r}, TTL {ttl!r}")
         if claimed == "OK":
             return 0
-        if claimed is not None or not isinstance(ttl, int):
-            raise RuntimeError(f"SET NX replied {claimed!r}, TTL {ttl!r}")
     except Exception as exc:
         logger.error("cooldown claim unavailable (key=%s): %s", key, exc)
         raise RedisUnavailable(key) from exc

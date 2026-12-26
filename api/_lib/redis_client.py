@@ -13,8 +13,18 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-_URL = (os.environ.get("UPSTASH_REDIS_REST_URL") or os.environ.get("KV_REST_API_URL") or "").rstrip("/")
-_TOKEN = os.environ.get("UPSTASH_REDIS_REST_TOKEN") or os.environ.get("KV_REST_API_TOKEN") or ""
+
+def _settings() -> tuple[str, str]:
+    # A partial direct override must never borrow the other setting from KV.
+    url = os.environ.get("UPSTASH_REDIS_REST_URL", "").strip()
+    token = os.environ.get("UPSTASH_REDIS_REST_TOKEN", "").strip()
+    if not url and not token:
+        url = os.environ.get("KV_REST_API_URL", "").strip()
+        token = os.environ.get("KV_REST_API_TOKEN", "").strip()
+    return url.rstrip("/"), token
+
+
+_URL, _TOKEN = _settings()
 _TIMEOUT = 5
 
 
@@ -46,7 +56,7 @@ def _unwrap(reply: Any) -> Any:
     response, not as a failed request. Callers read ``None`` as Redis nil, so
     an error, or any reply without a result, must not come back as one (#194).
     """
-    if isinstance(reply, dict) and "result" in reply:
+    if isinstance(reply, dict) and "result" in reply and "error" not in reply:
         return reply["result"]
     detail = reply.get("error", "no result") if isinstance(reply, dict) else f"a {type(reply).__name__} reply"
     raise RuntimeError(f"Upstash error: {detail}")
