@@ -2,6 +2,14 @@
 
 Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The site deploys continuously from `main`, so entries are grouped by date (US Eastern) rather than by version.
 
+## Unreleased
+
+### Fixed
+
+- Stalled content requests reach the existing retry or fallback state. Concurrent GitHub reads share a deadline and a request. Back restores keyboard focus on home project links.
+- Empty rewrite sections and ambiguous Redis replies stop before model calls. A failed daily write reports a confirmed cooldown. Redis configuration requires a matching pair of settings.
+- Protected smoke checks require a verified deployment pin and validate all six health fields. Operators can configure a per-visitor hourly GitHub limit alongside the site budget.
+
 ## 2026-12-15
 
 ### Added

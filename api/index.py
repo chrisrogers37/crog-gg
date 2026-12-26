@@ -576,9 +576,8 @@ def _github_off():
 @app.before_request
 def _github_query_refused():
     """A GitHub route with a query string is a 400, before its rate limiter and
-    without a GitHub call. Vercel's CDN caches a proxy reply by its full URL
-    (_cdn_cached), so each new query string would be a miss that spends the
-    token's GitHub quota. The page never sends one."""
+    without a GitHub call. The page uses a single URL per resource. Refuse
+    unsupported variants regardless of how the edge keys its cache."""
     if request.path.startswith("/api/v1/github/") and request.query_string:
         return jsonify({"error": "Query parameters aren't supported"}), 400
     return None
