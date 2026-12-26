@@ -8,6 +8,7 @@ type Snapshot = {
   source: string;
   destination: string;
   top: number;
+  restoreFocus: boolean;
 };
 
 let nextToken = 0;
@@ -50,6 +51,8 @@ export function captureProjectReturn(event: MouseEvent<HTMLElement>) {
     source: address(source),
     destination: destination.pathname,
     top: anchor.getBoundingClientRect().top,
+    // Keyboard and assistive activations dispatch clicks with no click count.
+    restoreFocus: event.detail === 0,
   };
 }
 
@@ -81,5 +84,6 @@ export function restoreProjectReturn() {
 
   const delta = anchor.getBoundingClientRect().top - top;
   window.scrollTo({ top: window.scrollY + delta, behavior: "instant" });
+  if (eligible.restoreFocus) anchor.focus({ preventScroll: true });
   return true;
 }
