@@ -40,6 +40,7 @@ _SERVED = frozenset({("octocat", name) for name in ("shuffify", "storydump", "se
 def _served(monkeypatch):
     from api._lib import github_proxy
 
+    monkeypatch.delenv("GITHUB_VISITOR_HOURLY_MAX", raising=False)
     monkeypatch.setattr(github_proxy, "CONFIG", dataclasses.replace(github_proxy.CONFIG, served_repos=_SERVED))
 
 
@@ -711,7 +712,8 @@ def test_each_github_call_takes_a_slot_in_the_site_wide_window(client):
 
 
 @pytest.mark.parametrize("route", _PROXY_ROUTES)
-def test_with_redis_down_a_linked_repo_is_still_served(client, redis_down, route):
+def test_with_redis_down_a_linked_repo_is_still_served(client, redis_down, route, monkeypatch):
+    monkeypatch.setenv("GITHUB_VISITOR_HOURLY_MAX", "5")
     meta = _make_response(200, {"name": "shuffify", "private": False})
     with patch("api.index.requests.get", side_effect=_metadata_then_payload(meta)):
         r = client.get(f"/api/v1/github/{route}/octocat/shuffify")
@@ -734,3 +736,46 @@ def test_the_site_wide_window_is_counted_in_redis_and_holds_at_its_cap(client, r
     assert r.status_code == 503
     get.assert_not_called()
     assert fake_upstash.zcard(GH_GLOBAL_KEY) == GH_GLOBAL_HOURLY_MAX
+
+
+def test_one_visitor_cannot_spend_the_last_site_slot_across_routes(client, real_limiter, fake_upstash, salted, monkeypatch):
+    from api._lib import github_proxy as proxy
+    from api._lib.request_utils import Visitor
+
+    monkeypatch.setenv("GITHUB_VISITOR_HOURLY_MAX", "2")
+    monkeypatch.setattr(proxy, "GH_GLOBAL_HOURLY_MAX", 3)
+    first = {"X-Real-IP": "192.0.2.1"}
+    second = {"X-Real-IP": "192.0.2.2"}
+    third = {"X-Real-IP": "192.0.2.3"}
+    meta = _make_response(200, {"private": False})
+    with patch("api.index.requests.get", side_effect=_metadata_then_payload(meta)) as get:
+        assert client.get("/api/v1/github/repo/shuffify", headers=first).status_code == 200
+        # Metadata spends this visitor's second slot. The README itself must wait.
+        refused = client.get("/api/v1/github/readme/storydump", headers=first)
+        assert refused.status_code == 429
+        assert "s-maxage" not in refused.headers.get("Cache-Control", "")
+        assert get.call_count == fake_upstash.zcard(proxy.GH_GLOBAL_KEY) == 2
+        assert client.get("/api/v1/github/repo/storydump", headers=second).status_code == 200
+        # Both windows full: the visitor's refusal takes precedence.
+        assert client.get("/api/v1/github/repo/shuffify", headers=first).status_code == 429
+        assert client.get("/api/v1/github/repo/shuffify", headers=third).status_code == 503
+        assert get.call_count == fake_upstash.zcard(proxy.GH_GLOBAL_KEY) == 3
+
+    for headers, count in [(first, 2), (second, 1), (third, 0)]:
+        visitor = Visitor.from_ip(headers["X-Real-IP"])
+        assert fake_upstash.zcard(f"ratelimit:gh_hourly:{visitor.id}") == count
+
+
+@pytest.mark.parametrize("value", ["", "0", "-1", "1.5", "1000", "unknown"])
+def test_invalid_visitor_cap_keeps_the_site_backstop(client, monkeypatch, value, caplog):
+    from api._lib.github_proxy import GH_GLOBAL_HOURLY_MAX, GH_GLOBAL_KEY
+
+    monkeypatch.setenv("GITHUB_VISITOR_HOURLY_MAX", value)
+    with (
+        patch("api.index.rate_limit.check_and_consume", side_effect=_site_window([GH_GLOBAL_KEY])) as consume,
+        patch("api.index.requests.get") as get,
+    ):
+        assert client.get("/api/v1/github/repo/shuffify").status_code == 503
+    assert consume.call_args.args[0] == {GH_GLOBAL_KEY: GH_GLOBAL_HOURLY_MAX}
+    assert ("GITHUB_VISITOR_HOURLY_MAX" in caplog.text) == bool(value)
+    get.assert_not_called()
