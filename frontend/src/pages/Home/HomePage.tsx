@@ -29,7 +29,7 @@ import {
   Timeline,
 } from "../../components/sections";
 import { photoSrc, photoSrcSet } from "../../utils/photos";
-import { captureProjectReturn, restoreProjectReturn } from "./projectReturn";
+import { captureProjectReturn, useProjectReturn } from "./projectReturn";
 import "./HomePage.css";
 
 /** What the mobile menu links to: site.yaml's sections, then contact. */
@@ -110,6 +110,12 @@ function HomeContent() {
 
   // Before the early returns, so the menu lists the sections while loading.
   useSectionMenu(MENU_SECTIONS);
+
+  const restoreProjectReturn = useProjectReturn(
+    bioLoad === "ready" && projectsLoad === "ready",
+    timelineLoad !== "loading",
+    answered,
+  );
 
   // A link to a section (/#music) lands on it once every file above it is in
   // and SUMMON has its answer, since its button sits under the About text:

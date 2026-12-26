@@ -1,6 +1,7 @@
 import type { MouseEvent } from "react";
+import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { captureProjectReturn, commitProjectLocation, restoreProjectReturn } from "./projectReturn";
+import { captureProjectReturn, commitProjectLocation, restoreProjectReturn, useProjectReturn } from "./projectReturn";
 
 afterEach(() => {
   window.history.replaceState(null, "", "/");
@@ -29,7 +30,7 @@ it("pairs a source marker with its detail PUSH and replays only returns from tha
   activate({ button: 1 });
   expect(window.history.state).not.toHaveProperty("crogProjectReturn");
 
-  activate();
+  activate({ detail: 1 });
   expect(window.history.state.usr).toEqual({ example: "kept" });
   expect(window.location.href).toContain("/?test#projects");
   commitProjectLocation(detail, "PUSH");
@@ -37,6 +38,7 @@ it("pairs a source marker with its detail PUSH and replays only returns from tha
   box.mockReturnValue({ top: 375 } as DOMRect);
   expect(restoreProjectReturn()).toBe(true);
   expect(scroll).toHaveBeenLastCalledWith({ top: 75, behavior: "instant" });
+  expect(anchor).not.toHaveFocus();
 
   commitProjectLocation(detail, "POP");
   commitProjectLocation(source, "POP");
@@ -52,6 +54,38 @@ it("pairs a source marker with its detail PUSH and replays only returns from tha
   commitProjectLocation(secondDetail, "PUSH");
   commitProjectLocation(source, "POP");
   expect(restoreProjectReturn()).toBe(false);
+});
+
+it.each([true, false])("restores keyboard focus on Back (detail committed: %s)", async (detailCommitted) => {
+  const source = { pathname: "/", search: "", hash: "#projects", key: `keyboard-${detailCommitted}`, state: null };
+  const detail = { pathname: "/projects/example", search: "", hash: "", key: "keyboard-detail", state: null };
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  window.history.replaceState({ key: source.key }, "", "/#projects");
+  document.body.innerHTML = '<section id="projects"><a href="/projects/example">Example</a></section>';
+  commitProjectLocation(source, "POP");
+  const original = document.querySelector("a")!;
+  original.focus();
+  const activation: Partial<MouseEvent<HTMLElement>> = { target: original, button: 0, detail: 0 };
+  captureProjectReturn(activation as MouseEvent<HTMLElement>);
+  if (detailCommitted) {
+    commitProjectLocation(detail, "PUSH");
+    document.body.innerHTML =
+      '<section id="projects"><a href="/projects/other">Other</a><a href="/projects/example">Example</a></section>';
+  }
+  const remounted = document.querySelector<HTMLAnchorElement>('a[href="/projects/example"]')!;
+  const focus = vi.spyOn(remounted, "focus");
+  if (detailCommitted) {
+    commitProjectLocation(source, "POP");
+    expect(restoreProjectReturn()).toBe(true);
+  } else {
+    const { unmount } = renderHook(() => useProjectReturn(true, true, true));
+    window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
+    original.blur();
+    await waitFor(() => expect(original).toHaveFocus());
+    unmount();
+  }
+  expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+  expect(remounted).toHaveFocus();
 });
 
 function activateProjectLink() {

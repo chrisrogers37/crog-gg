@@ -6,26 +6,30 @@ name: Post-deploy smoke
 #
 # Deployment URLs (*.vercel.app) sit behind Vercel's login, so a run needs:
 #   - the VERCEL_AUTOMATION_BYPASS_SECRET Actions secret (Vercel: Deployment
-#     Protection, Protection Bypass for Automation). With it, every run checks
-#     the deployment that triggered it, previews included; or
+#     Protection, Protection Bypass for Automation) and SMOKE_PROTECTED_TARGET,
+#     a trusted Actions variable pinning one independently verified immutable
+#     deployment of this project as "owner/repo@<40-char SHA> https://<host>"; or
 #   - the SITE_URL Actions variable (the public production URL), which lets
 #     Production deployments be checked without the secret.
 # Eligibility records why a deployment can or cannot be tested. The Smoke job
 # is skipped when no safe target is available. Production in this repo with
-# neither setting fails eligibility, so it cannot silently go unchecked.
+# neither path fails eligibility, so it cannot silently go unchecked.
 #
 # Security: authorizing a fork's preview in Vercel (Git Fork Protection) runs
 # the fork's code with the Preview environment variables, and, because a
 # deployment_status run uses the deployed commit's workflow files, the fork's
 # workflows here with any permissions they declare and every Actions secret.
 # `contents: read` below limits only this file. Review the whole fork PR before
-# authorizing its deployment. This check itself sends the bypass secret only to
-# a commit that is the head of a branch in this repo, never to a fork's preview,
-# whose code could log the header.
+# authorizing its deployment. A branch head alone cannot authorize the event's
+# target URL. Both jobs require the exact pinned repository, SHA and origin.
 on: deployment_status
 
 permissions:
   contents: read
+
+env:
+  ENVIRONMENT: ${{ github.event.deployment.environment }}
+  REPOSITORY: ${{ github.repository }}
 
 jobs:
   eligibility:
@@ -38,51 +42,73 @@ jobs:
       base: ${{ steps.target.outputs.base }}
       use_bypass: ${{ steps.target.outputs.use_bypass }}
     env:
-      ENVIRONMENT: ${{ github.event.deployment.environment }}
-      REPOSITORY: ${{ github.repository }}
-      SHA: ${{ github.event.deployment.sha }}
-      GH_TOKEN: ${{ github.token }}
-      DEPLOYMENT_URL: ${{ github.event.deployment_status.target_url }}
-      SITE_URL: ${{ vars.SITE_URL }}
-      HAS_BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET != '' }}
+      TRY_BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET != '' }}
     steps:
+      # A job can queue while a branch moves. Run the same check in both
+      # jobs, without the bypass secret in either verification step.
+      - &verify_deployment
+        name: Verify deployment identity
+        id: verify
+        if: env.TRY_BYPASS == 'true'
+        env:
+          SHA: ${{ github.event.deployment.sha }}
+          DEPLOYMENT_URL: ${{ github.event.deployment_status.target_url }}
+          SMOKE_PROTECTED_TARGET: ${{ vars.SMOKE_PROTECTED_TARGET }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base="${DEPLOYMENT_URL%/}"
+          if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ &&
+                  "$base" =~ ^https://[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.vercel\.app$ &&
+                  "$SMOKE_PROTECTED_TARGET" == "$REPOSITORY@$SHA $base" ]]; then
+            echo "::notice::Deployment does not match SMOKE_PROTECTED_TARGET."
+            exit 0
+          fi
+          if ! reply=$(curl -q -sS --max-time 20 -w '\n%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPOSITORY/commits/$SHA/branches-where-head") ||
+            [ "${reply##*$'\n'}" != 200 ]; then
+            echo "::warning::Could not verify the deployment's branch."
+            exit 0
+          fi
+          if python3 -c '
+          import json, os, sys
+          branches = json.load(sys.stdin)
+          valid = isinstance(branches, list) and any(
+              isinstance(b, dict) and isinstance(b.get("name"), str) and b["name"]
+              and isinstance(b.get("commit"), dict) and b["commit"].get("sha") == os.environ["SHA"]
+              for b in branches
+          )
+          sys.exit(0 if valid else 1)' <<<"${reply%$'\n'*}"; then
+            echo "verified=$base" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Choose a safe smoke-test target
         id: target
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+          VERIFIED: ${{ steps.verify.outputs.verified }}
         run: |
           set -euo pipefail
           echo "run_smoke=false" >> "$GITHUB_OUTPUT"
           echo "use_bypass=false" >> "$GITHUB_OUTPUT"
-          # True when the deployed commit is the head of a branch in this repo,
-          # i.e. not a fork's commit, so it's safe to send the bypass header.
-          own_branch_head() {
-            local reply code
-            reply=$(curl -sS --max-time 20 -w '\n%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
-              -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/$REPOSITORY/commits/$SHA/branches-where-head")
-            code="${reply##*$'\n'}"
-            if [ "$code" != 200 ]; then
-              echo "::warning::Couldn't check whether $SHA is a branch head here (GitHub API HTTP $code), so the bypass secret isn't sent."
-              return 1
-            fi
-            grep -q '"name"' <<<"${reply%$'\n'*}"
-          }
-          if [ "$HAS_BYPASS" = true ] && own_branch_head; then
-            BASE="${DEPLOYMENT_URL%/}"
+          if [ "$TRY_BYPASS" = true ] && [ -n "$VERIFIED" ]; then
+            BASE="$VERIFIED"
             echo "use_bypass=true" >> "$GITHUB_OUTPUT"
-          elif [ "$ENVIRONMENT" = "Production" ] && [ -n "$SITE_URL" ]; then
+          elif [ "$ENVIRONMENT" = "Production" ] && [[ "$SITE_URL" =~ ^https://[a-zA-Z0-9.-]+/?$ ]]; then
             BASE="${SITE_URL%/}"
           elif [ "$ENVIRONMENT" = "Production" ] && [ "$REPOSITORY" = "chrisrogers37/crog-gg" ]; then
-            reason="Production can't be checked: set the SITE_URL variable or the VERCEL_AUTOMATION_BYPASS_SECRET secret."
+            reason="Production can't be checked: set a valid SITE_URL or verify the protected target and bypass configuration."
             echo "::error::$reason"
             echo "Smoke did not run. $reason" >> "$GITHUB_STEP_SUMMARY"
             exit 1
-          elif [ "$HAS_BYPASS" = true ]; then
-            reason="The deployed commit could not be verified as a current branch head in this repository. The bypass secret is not sent to fork previews or branches that have moved on."
+          elif [ "$TRY_BYPASS" = true ]; then
+            reason="The deployment could not be verified against SMOKE_PROTECTED_TARGET and a current branch head."
             echo "::notice::Smoke skipped. $reason"
             echo "Smoke was skipped; no deployment checks ran. $reason" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           else
-            reason="No automation bypass secret is configured. Previews need VERCEL_AUTOMATION_BYPASS_SECRET; production can use SITE_URL instead."
+            reason="No automation bypass secret is configured. Previews also need SMOKE_PROTECTED_TARGET. Production can use SITE_URL instead."
             echo "::notice::Smoke skipped. $reason"
             echo "Smoke was skipped; no deployment checks ran. $reason" >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -98,34 +124,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      ENVIRONMENT: ${{ github.event.deployment.environment }}
-      REPOSITORY: ${{ github.repository }}
-      SHA: ${{ github.event.deployment.sha }}
-      GH_TOKEN: ${{ github.token }}
-      BASE: ${{ needs.eligibility.outputs.base }}
-      # The public-production fallback never receives the bypass secret.
-      BYPASS: ${{ needs.eligibility.outputs.use_bypass == 'true' && secrets.VERCEL_AUTOMATION_BYPASS_SECRET || '' }}
+      TRY_BYPASS: ${{ needs.eligibility.outputs.use_bypass }}
     steps:
+      - *verify_deployment
       - name: Smoke-test the deployment
+        env:
+          BASE: ${{ needs.eligibility.outputs.base }}
+          VERIFIED: ${{ steps.verify.outputs.verified }}
+          BYPASS: ${{ needs.eligibility.outputs.use_bypass == 'true' && steps.verify.outputs.verified != '' && secrets.VERCEL_AUTOMATION_BYPASS_SECRET || '' }}
         run: |
           # Run every deployed check even if an earlier one fails.
           set +e -uo pipefail
-          # A queued job may start after a branch moves. Recheck immediately
-          # before sending the secret, and fail closed if eligibility changed.
-          if [ -n "$BYPASS" ]; then
-            reply=$(curl -sS --max-time 20 -w '\n%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
-              -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/$REPOSITORY/commits/$SHA/branches-where-head")
-            code="${reply##*$'\n'}"
-            if [ "$code" != 200 ] || ! grep -q '"name"' <<<"${reply%$'\n'*}"; then
-              echo "::error::The deployed commit is no longer a verified branch head here. No deployment requests were sent."
-              echo "Smoke stopped before checking the deployment: branch-head verification failed." >> "$GITHUB_STEP_SUMMARY"
-              exit 1
-            fi
+          if [ "$TRY_BYPASS" = true ] && { [ -z "$BYPASS" ] || [ "$VERIFIED" != "$BASE" ]; }; then
+            echo "::error::Protected deployment verification failed. No deployment requests were sent."
+            echo "Smoke stopped before checking the deployment: target or branch-head verification failed." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
           echo "Checking $ENVIRONMENT at $BASE"
 
-          c() { curl -sS --max-time 20 ${BYPASS:+-H "x-vercel-protection-bypass: $BYPASS"} "$@"; }
+          c() { curl -q -sS --globoff --proto '=https' --max-time 20 ${BYPASS:+-H "x-vercel-protection-bypass: $BYPASS"} "$@"; }
           st() { c -o /dev/null -w '%{http_code}' "$BASE$1"; }
           fail=0
           pass() { echo "ok    $1"; }
@@ -228,16 +245,25 @@ jobs:
               raise SystemExit(f"cannot read health JSON: {error}") from error
 
           checks = body.get("checks") if isinstance(body, dict) else None
-          boolean_checks = ("openai_key", "redis_configured", "redis_ping", "github_token")
-          if (not isinstance(checks, dict)
-                  or any(type(checks.get(key)) is not bool for key in boolean_checks)
-                  or "github_quota" not in checks
-                  or (checks["github_quota"] is not None and type(checks["github_quota"]) is not bool)):
-              raise SystemExit("expected the API's health checks object")
-          if status == "200" and body.get("ok") is True:
+          flags = {"openai_key", "redis_configured", "redis_ping", "github_token"}
+          nullable = {"github_quota", "github_site_budget"}
+          if (not isinstance(checks, dict) or set(checks) != flags | nullable
+                  or any(type(checks[key]) is not bool for key in flags)
+                  or any(checks[key] is not None and type(checks[key]) is not bool for key in nullable)):
+              raise SystemExit("expected the API's six health checks")
+
+          quota, budget = checks["github_quota"], checks["github_site_budget"]
+          if not checks["redis_configured"] and (checks["redis_ping"] or budget is not None):
+              raise SystemExit("Redis results contradict its configuration")
+          # Feature modes are private. Off can yield two null GitHub checks
+          # even with a token, and a disabled rewrite need not pass its ping.
+          github_observed = quota is not None or budget is not None
+          github_failed = budget is False or (github_observed and checks["github_token"] and quota is not True)
+          if status == "200" and body.get("ok") is True and not github_failed:
               sys.exit(0)
           if environment != "Production" and status == "503" and body.get("ok") is False:
-              sys.exit(0)
+              if github_failed or not checks["openai_key"] or not checks["redis_ping"] or (checks["github_token"] and quota is None):
+                  sys.exit(0)
           raise SystemExit(f"inconsistent or unhealthy response (HTTP {status}, {environment})")
           PY
             then

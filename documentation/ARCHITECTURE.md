@@ -26,6 +26,8 @@ The frontend and the API share one origin, so production needs no CORS. `vercel.
 - **Prerendering:** the build (`frontend/scripts/vite-prerender.ts`) writes each landing page's `<head>` (title, description, social card: the site's, or the project's own where its file names a `share_card`) into its own HTML file. So `/projects/<id>` is served from `projects/<id>.html`, and a crawler sees the right tags without running JavaScript. An unknown path gets `404.html` with a real 404 status (#174). The sitemap is generated from the same page list, and robots.txt points to it.
 - **The owner's identity:** `site/site.yaml`, checked and baked in at build time. The `site()` plugin (`frontend/scripts/vite-site.ts`) serves it to the app as `virtual:site-config`, makes `site/public` the public folder, and defines `__SITE_COMMIT__` (the commit Vercel names) for the footer's source link and `__SITE_DIR__` (the folder, for tests that read its files). `site({ dir })` picks the folder, else `SITE_DIR` does, else it's `site/` (#191). The build's own code (the prerender) can't import the virtual module, because `vite.config.ts` loads before any plugin; it calls `siteConfig()` (`frontend/scripts/site-config.ts`), and `createSeo(site)` (`frontend/src/seo/site.ts`) builds the heads from either (#188).
 - **Content:** Layout starts the project catalogue on the first home or project route. The bio, timeline and showcase YAML are fetched on first entry to home. The zustand store (`frontend/src/store/contentStore.ts`) holds the results across in-app navigation. Each page of its own has its copy in a typed module (`frontend/src/content/claudfather.ts`, `groundskeeper.ts` and `benzo.ts`), so a missing field fails the type check.
+- Each content file gets 10 seconds for the request and body together. A timeout takes the same retry or optional fallback path as a failed request. Other files keep their own state.
+- When a keyboard user opens a home project and returns through its history entry, `projectReturn.ts` restores the link's position and focuses it with `preventScroll`.
 - **State:** `contentStore` holds the content, the regeneration and the cooldown the server reported. `uiStore` holds the theme, persisted in localStorage when the browser allows it.
 - **Analytics:** Vercel Web Analytics from the same origin, cookieless. `RepoLink` retains the Claudlobby repository front-page meaning; the ecosystem family uses location `family`. Organization/preview/walkthrough links are not repository or activation events. See the README's [Web Analytics](../README.md#web-analytics) for the full event contract.
 
@@ -44,7 +46,7 @@ Every route is in `api/index.py`. Shared helpers are in `api/_lib/`: the undersc
 2. **The sections:**
    - `sections` must be a non-empty object;
    - every name must be in the prompt allowlist (`_PROMPTS`);
-   - every body must be an object, and no longer than `MAX_SECTION_CHARS` (400 or 413).
+   - every body must be a non-empty object, and no longer than `MAX_SECTION_CHARS` (400 or 413). Partial objects are allowed.
 
    Nothing is metered yet, so a rejected request costs nothing (#107).
 3. **The key:** no `OPENAI_API_KEY`, or `features.regenerate: off` in `site.yaml`, is 503 with `code: "regeneration_disabled"`, before anything reads Redis (#189).
@@ -58,7 +60,7 @@ Every route is in `api/index.py`. Shared helpers are in `api/_lib/`: the undersc
    - fields the model must never write are put back from the original (`_UNAUTHORED_KEYS`: `email` and `social_links`, which the page turns into links, #98).
 8. **The answer:** 200 with the completed rewrites and any `failed_sections`. It's 500 when every rewrite failed or timed out. Both responses include the cooldown started at step 4.
 
-If Redis is unreachable at step 4 or 5, the answer is 503: the paid path fails closed, so it never runs unmetered (#113). The GitHub endpoints' rate limiter fails open instead.
+If Redis is unreachable or returns an ambiguous result at step 4 or 5, the answer is 503 and no model call starts (#113). Metering requires integer results for the window and expiry checks. A successful cooldown claim must also have a positive expiry within the requested interval. If the daily write fails after the claim, the response includes `cooldown_total`. The GitHub endpoints' rate limiter fails open.
 
 ### Adding a regenerable section
 
@@ -75,7 +77,9 @@ Each section costs the visitor a daily slot, so send only what the page shows (#
 - Each is limited to 30 requests a minute per visitor (failing open), and a 200 is cached at Vercel's edge for an hour.
 - Every GitHub call they make takes a slot in a site-wide window of 1,000 an hour (`spend:github_hourly` in Upstash, beside the rate limits; failing open). Once it is full, a request that would call GitHub gets the 503 "GitHub is unavailable right now" until a slot frees, and the function logs `github budget spent`.
 - A public repo with no README answers `/readme` with a 204 and no body, never cached, so a project page leaves its readme section out without logging a failed request. Standard detail pages check README availability and preserve a GitHub source link. They load the Markdown renderer on expansion or a README fragment link.
-- A request with a query string is a 400, before the rate limiter and without calling GitHub (`_github_query_refused`). The edge caches by full URL, so each new query string would otherwise be a miss that spends the token's quota. The page never sends one.
+- With `GITHUB_VISITOR_HOURLY_MAX` configured, each upstream call checks and debits the visitor and site windows in one Redis operation, including each README fallback and redirect. The proxy follows at most one redirect per request to the same resource under GitHub's numeric repository URL. A visitor refusal returns 429 and a site refusal returns 503. Neither refusal spends an hourly slot. Earlier calls that reached GitHub remain charged.
+- The browser shares pending reads by endpoint, owner and repository. The deadline includes the JSON body and is 15 seconds for metadata or 35 seconds for a README. Only the current request can populate the five-minute cache.
+- A request with a query string is a 400, before the rate limiter and without calling GitHub (`_github_query_refused`). The page never sends one.
 - With `features.github: off` in `site.yaml`, every GitHub route answers 404, before its rate limiter and without calling GitHub (`_github_off`, an app-level gate, #189).
 
 ### Metering, identity and failures

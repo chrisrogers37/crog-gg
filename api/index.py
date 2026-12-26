@@ -533,7 +533,7 @@ def _regenerate_section(
 
 
 @app.errorhandler(rate_limit.RedisUnavailable)
-def _metering_unavailable(_exc):
+def _metering_unavailable(_exc, *, cooldown_claimed: bool = False):
     """503 when a spend gate could not be consulted (#113).
 
     The cooldown and the daily caps, per visitor and site-wide, are the spend
@@ -546,16 +546,14 @@ def _metering_unavailable(_exc):
     Registered at the app level rather than caught per call, so a gate added
     later is covered without anyone remembering to wrap it.
     """
-    return (
-        jsonify(
-            {
-                "success": False,
-                "error": "regeneration temporarily unavailable",
-                "message": "Rate limiting is unavailable, so this endpoint is paused. Try again shortly.",
-            }
-        ),
-        503,
-    )
+    body = {
+        "success": False,
+        "error": "regeneration temporarily unavailable",
+        "message": "Rate limiting is unavailable, so this endpoint is paused. Try again shortly.",
+    }
+    if cooldown_claimed:
+        body["cooldown_total"] = COOLDOWN_SECONDS
+    return jsonify(body), 503
 
 
 def _rewrite_enabled() -> bool:
@@ -578,9 +576,8 @@ def _github_off():
 @app.before_request
 def _github_query_refused():
     """A GitHub route with a query string is a 400, before its rate limiter and
-    without a GitHub call. Vercel's CDN caches a proxy reply by its full URL
-    (_cdn_cached), so each new query string would be a miss that spends the
-    token's GitHub quota. The page never sends one."""
+    without a GitHub call. The page uses a single URL per resource. Refuse
+    unsupported variants regardless of how the edge keys its cache."""
     if request.path.startswith("/api/v1/github/") and request.query_string:
         return jsonify({"error": "Query parameters aren't supported"}), 400
     return None
@@ -635,6 +632,9 @@ def regenerate_content():
             return jsonify({"success": False, "error": f"Invalid section: {name}"}), 400
         if not isinstance(section_content, dict):
             return jsonify({"success": False, "error": f"content for {name} must be an object"}), 400
+        # No rewrite can share a key with an empty input (_section_rejection).
+        if not section_content:
+            return jsonify({"success": False, "error": "No data provided"}), 400
         try:
             size = len(_prompt_json(section_content))
         except RecursionError:
@@ -680,11 +680,15 @@ def regenerate_content():
     # cap gets their 429, not the site's 503. Metered BEFORE the OpenAI calls
     # (#107) so a request that then errors has still spent its slots and a
     # caller cannot retry expensive generations by forcing errors.
-    full = rate_limit.check_and_consume(
-        {_regen_daily_key(visitor): REGEN_DAILY_MAX, REGEN_GLOBAL_KEY: REGEN_GLOBAL_DAILY_MAX},
-        REGEN_DAILY_WINDOW,
-        cost=len(sections),
-    )
+    try:
+        full = rate_limit.check_and_consume(
+            {_regen_daily_key(visitor): REGEN_DAILY_MAX, REGEN_GLOBAL_KEY: REGEN_GLOBAL_DAILY_MAX},
+            REGEN_DAILY_WINDOW,
+            cost=len(sections),
+        )
+    except rate_limit.RedisUnavailable as exc:
+        # The cooldown claim succeeded before the daily write failed.
+        return _metering_unavailable(exc, cooldown_claimed=True)
     if full == REGEN_GLOBAL_KEY:
         logger.warning("regenerate.global_cap_reached sections=%d", len(sections))
         # The cooldown was claimed first, so it's running: say so, and the page

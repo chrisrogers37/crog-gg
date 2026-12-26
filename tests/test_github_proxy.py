@@ -40,6 +40,7 @@ _SERVED = frozenset({("octocat", name) for name in ("shuffify", "storydump", "se
 def _served(monkeypatch):
     from api._lib import github_proxy
 
+    monkeypatch.delenv("GITHUB_VISITOR_HOURLY_MAX", raising=False)
     monkeypatch.setattr(github_proxy, "CONFIG", dataclasses.replace(github_proxy.CONFIG, served_repos=_SERVED))
 
 
@@ -587,11 +588,16 @@ def test_a_private_repo_of_an_allowed_owner_is_still_hidden(client):
     assert r.get_json() == {"error": "Repository not found"}
 
 
+def _redirect(location):
+    moved = _make_response(301)
+    moved.headers = {"Location": location}
+    return moved
+
+
 def test_a_repo_that_redirects_to_another_owner_is_hidden(client):
-    # GitHub redirects a transferred repo, and requests follows: the repo it
-    # lands on belongs to someone the site doesn't serve.
     payload = {"name": "shuffify", "private": False, "owner": {"login": "someone-else"}}
-    with patch("api.index.requests.get", return_value=_make_response(200, payload)):
+    replies = [_redirect("https://api.github.com/repositories/42"), _make_response(200, payload)]
+    with patch("api.index.requests.get", side_effect=replies * 2):
         repo = client.get("/api/v1/github/repo/octocat/shuffify")
         readme = client.get("/api/v1/github/readme/octocat/shuffify")
     for r in (repo, readme):
@@ -603,6 +609,74 @@ def test_a_repo_still_with_an_allowed_owner_is_served(client):
     payload = {"name": "shuffify", "private": False, "owner": {"login": "OctoCat"}}
     with patch("api.index.requests.get", return_value=_make_response(200, payload)):
         assert client.get("/api/v1/github/repo/octocat/shuffify").status_code == 200
+
+
+@pytest.mark.parametrize("visitor_cap, expected", [(1, 429), (2, 503)])
+def test_a_redirect_cannot_spend_a_second_slot_without_room(
+    client, real_limiter, fake_upstash, salted, monkeypatch, visitor_cap, expected
+):
+    from api._lib import github_proxy as proxy
+    from api._lib.request_utils import Visitor
+
+    monkeypatch.setenv("GITHUB_VISITOR_HOURLY_MAX", str(visitor_cap))
+    monkeypatch.setattr(proxy, "GH_GLOBAL_HOURLY_MAX", 3)
+    previous = 2 if expected == 503 else 0
+    if previous:
+        proxy.rate_limit.check_and_consume({proxy.GH_GLOBAL_KEY: 3}, proxy.GH_GLOBAL_WINDOW, cost=previous)
+    ip = "192.0.2.1"
+
+    # Exercise requests' actual redirect handling without opening a socket.
+    def response(request, **kwargs):
+        result = requests.Response()
+        result.request = request
+        result.url = request.url
+        result.status_code = 301 if "/repos/" in request.url else 200
+        result.headers["Location"] = "https://api.github.com/repositories/42"
+        result._content = b'{"private": false, "owner": {"login": "octocat"}}'
+        result._content_consumed = True
+        return result
+
+    with patch("requests.adapters.HTTPAdapter.send", side_effect=response) as send:
+        result = client.get("/api/v1/github/repo/shuffify", headers={"X-Real-IP": ip})
+    assert send.call_count == 1
+    assert result.status_code == expected
+    assert fake_upstash.zcard(proxy.GH_GLOBAL_KEY) == previous + 1
+    assert fake_upstash.zcard(f"ratelimit:gh_hourly:{Visitor.from_ip(ip).id}") == 1
+
+
+def test_a_renamed_repo_charges_every_metadata_and_readme_hop(client, real_limiter, fake_upstash, salted, monkeypatch):
+    from api._lib import github_proxy as proxy
+    from api._lib.request_utils import Visitor
+
+    monkeypatch.setenv("GITHUB_VISITOR_HOURLY_MAX", "4")
+    target = "https://api.github.com/repositories/42"
+    readme = target + "/contents/README.md"
+    ip = "192.0.2.1"
+    meta = _make_response(200, {"private": False, "owner": {"login": "octocat"}})
+    with patch(
+        "api.index.requests.get", side_effect=[_redirect(target), meta, _redirect(readme), _make_response()]
+    ) as get:
+        result = client.get("/api/v1/github/readme/shuffify", headers={"X-Real-IP": ip})
+    assert result.status_code == 200
+    assert all(c.kwargs["allow_redirects"] is False for c in get.call_args_list)
+    assert [c.args[0] for c in get.call_args_list[1::2]] == [target, readme]
+    assert get.call_count == fake_upstash.zcard(proxy.GH_GLOBAL_KEY) == 4
+    assert fake_upstash.zcard(f"ratelimit:gh_hourly:{Visitor.from_ip(ip).id}") == 4
+
+
+@pytest.mark.parametrize(
+    "location, calls",
+    [
+        ("https://example.org/repositories/42", 1),
+        ("https://api.github.com/repositories/42/readme", 1),
+        ("https://api.github.com/repositories/42", 2),
+    ],
+)
+def test_only_one_github_redirect_to_the_same_resource_is_allowed(client, location, calls):
+    with patch("api.index.requests.get", return_value=_redirect(location)) as get:
+        result = client.get("/api/v1/github/repo/shuffify")
+    assert result.status_code == 502
+    assert get.call_count == calls
 
 
 @pytest.mark.parametrize(
@@ -711,7 +785,8 @@ def test_each_github_call_takes_a_slot_in_the_site_wide_window(client):
 
 
 @pytest.mark.parametrize("route", _PROXY_ROUTES)
-def test_with_redis_down_a_linked_repo_is_still_served(client, redis_down, route):
+def test_with_redis_down_a_linked_repo_is_still_served(client, redis_down, route, monkeypatch):
+    monkeypatch.setenv("GITHUB_VISITOR_HOURLY_MAX", "5")
     meta = _make_response(200, {"name": "shuffify", "private": False})
     with patch("api.index.requests.get", side_effect=_metadata_then_payload(meta)):
         r = client.get(f"/api/v1/github/{route}/octocat/shuffify")
@@ -734,3 +809,48 @@ def test_the_site_wide_window_is_counted_in_redis_and_holds_at_its_cap(client, r
     assert r.status_code == 503
     get.assert_not_called()
     assert fake_upstash.zcard(GH_GLOBAL_KEY) == GH_GLOBAL_HOURLY_MAX
+
+
+def test_one_visitor_cannot_spend_the_last_site_slot_across_routes(
+    client, real_limiter, fake_upstash, salted, monkeypatch
+):
+    from api._lib import github_proxy as proxy
+    from api._lib.request_utils import Visitor
+
+    monkeypatch.setenv("GITHUB_VISITOR_HOURLY_MAX", "2")
+    monkeypatch.setattr(proxy, "GH_GLOBAL_HOURLY_MAX", 3)
+    first = {"X-Real-IP": "192.0.2.1"}
+    second = {"X-Real-IP": "192.0.2.2"}
+    third = {"X-Real-IP": "192.0.2.3"}
+    meta = _make_response(200, {"private": False})
+    with patch("api.index.requests.get", side_effect=_metadata_then_payload(meta)) as get:
+        assert client.get("/api/v1/github/repo/shuffify", headers=first).status_code == 200
+        # Metadata spends this visitor's second slot. The README itself must wait.
+        refused = client.get("/api/v1/github/readme/storydump", headers=first)
+        assert refused.status_code == 429
+        assert "s-maxage" not in refused.headers.get("Cache-Control", "")
+        assert get.call_count == fake_upstash.zcard(proxy.GH_GLOBAL_KEY) == 2
+        assert client.get("/api/v1/github/repo/storydump", headers=second).status_code == 200
+        # Both windows full: the visitor's refusal takes precedence.
+        assert client.get("/api/v1/github/repo/shuffify", headers=first).status_code == 429
+        assert client.get("/api/v1/github/repo/shuffify", headers=third).status_code == 503
+        assert get.call_count == fake_upstash.zcard(proxy.GH_GLOBAL_KEY) == 3
+
+    for headers, count in [(first, 2), (second, 1), (third, 0)]:
+        visitor = Visitor.from_ip(headers["X-Real-IP"])
+        assert fake_upstash.zcard(f"ratelimit:gh_hourly:{visitor.id}") == count
+
+
+@pytest.mark.parametrize("value", ["", "0", "-1", "1.5", "1000", "unknown"])
+def test_invalid_visitor_cap_keeps_the_site_backstop(client, monkeypatch, value, caplog):
+    from api._lib.github_proxy import GH_GLOBAL_HOURLY_MAX, GH_GLOBAL_KEY
+
+    monkeypatch.setenv("GITHUB_VISITOR_HOURLY_MAX", value)
+    with (
+        patch("api.index.rate_limit.check_and_consume", side_effect=_site_window([GH_GLOBAL_KEY])) as consume,
+        patch("api.index.requests.get") as get,
+    ):
+        assert client.get("/api/v1/github/repo/shuffify").status_code == 503
+    assert consume.call_args.args[0] == {GH_GLOBAL_KEY: GH_GLOBAL_HOURLY_MAX}
+    assert ("GITHUB_VISITOR_HOURLY_MAX" in caplog.text) == bool(value)
+    get.assert_not_called()

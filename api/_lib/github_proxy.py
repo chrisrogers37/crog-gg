@@ -8,6 +8,9 @@ object), and a `from requests import get` would silently escape the patches.
 """
 
 import logging
+import os
+import re
+from functools import lru_cache
 
 import requests
 from flask import Response, jsonify
@@ -108,13 +111,53 @@ def _github_unavailable(endpoint: str, repo: str, r=None, exc=None):
     return jsonify({"error": "GitHub is unavailable right now"}), 503 if status in (403, 429) else 502
 
 
-def _github_get(url: str):
-    """GET ``url`` from GitHub, or None once this hour's site-wide budget is
-    spent. Each call takes a slot in the window. Fails open on a Redis error,
-    like the per-visitor limit."""
-    if rate_limit.check_and_consume({GH_GLOBAL_KEY: GH_GLOBAL_HOURLY_MAX}, GH_GLOBAL_WINDOW, fail_open=True):
+@lru_cache(maxsize=1)
+def _visitor_cap(value: str) -> int | None:
+    """Only the deployment owner sets this limit. Warn once per invalid setting."""
+    if not value:
         return None
-    return requests.get(url, headers=github_headers(), timeout=GITHUB_TIMEOUT_SECONDS)
+    if value.isascii() and value.isdecimal() and len(value) <= len(str(GH_GLOBAL_HOURLY_MAX)):
+        cap = int(value)
+        if 0 < cap < GH_GLOBAL_HOURLY_MAX:
+            return cap
+    logger.warning("Invalid GITHUB_VISITOR_HOURLY_MAX, keeping the site-wide budget only")
+    return None
+
+
+def _github_budget_or_error(endpoint: str, repo: str):
+    """Charge one upstream call, across endpoints. A refusal spends neither hourly slot."""
+    limits = {}
+    cap = _visitor_cap(os.environ.get("GITHUB_VISITOR_HOURLY_MAX", ""))
+    if cap is not None:
+        limits[f"ratelimit:gh_hourly:{current_visitor().id}"] = cap
+    limits[GH_GLOBAL_KEY] = GH_GLOBAL_HOURLY_MAX
+    full = rate_limit.check_and_consume(limits, GH_GLOBAL_WINDOW, fail_open=True)
+    if full == GH_GLOBAL_KEY:
+        return _github_budget_spent(endpoint, repo)
+    if full is not None:
+        return jsonify({"error": "Rate limit exceeded"}), 429
+    return None
+
+
+def _github_get(owner: str, repo: str, endpoint: str, resource: str = ""):
+    """Budget each request, including a rename to GitHub's numeric repository URL."""
+    url = f"{GITHUB_API}/repos/{owner}/{repo}{resource}"
+    for hop in range(2):
+        if (error := _github_budget_or_error(endpoint, repo)) is not None:
+            return None, error
+        try:
+            response = requests.get(
+                url, headers=github_headers(), timeout=GITHUB_TIMEOUT_SECONDS, allow_redirects=False
+            )
+        except requests.RequestException as exc:
+            return None, _github_unavailable(endpoint, repo, exc=exc)
+        if response.status_code not in (301, 302, 307, 308):
+            return response, None
+        # Follow at most once, on this API only, for exactly the same resource.
+        target = response.headers.get("Location", "").removeprefix(GITHUB_API)
+        if hop or not re.fullmatch(r"/repositories/[0-9]+" + re.escape(resource), target):
+            return None, _github_unavailable(endpoint, repo, r=response)
+        url = GITHUB_API + target
 
 
 def _github_budget_spent(endpoint: str, repo: str):
@@ -138,12 +181,9 @@ def _fetch_public_repo(owner: str, repo_name: str, endpoint: str):
     proxy can't be used as an oracle for private repo names. Any other upstream
     failure is GitHub's, not the repo's, and goes to ``_github_unavailable``.
     """
-    try:
-        r = _github_get(f"{GITHUB_API}/repos/{owner}/{repo_name}")
-    except requests.RequestException as e:
-        return None, _github_unavailable(endpoint, repo_name, exc=e)
-    if r is None:
-        return None, _github_budget_spent(endpoint, repo_name)
+    r, error = _github_get(owner, repo_name, endpoint)
+    if error is not None:
+        return None, error
     if r.status_code == 404:
         return None, (jsonify({"error": "Repository not found"}), 404)
     if r.status_code != 200:
@@ -156,8 +196,7 @@ def _fetch_public_repo(owner: str, repo_name: str, endpoint: str):
         return None, _github_unavailable(endpoint, repo_name, r=r)
     if data.get("private"):
         return None, (jsonify({"error": "Repository not found"}), 404)
-    # GitHub answers a renamed or transferred repo with a redirect, which
-    # requests follows: serve it only if its owner is still one we serve.
+    # After a rename or transfer, the new owner must still be one we serve.
     login = (data.get("owner") or {}).get("login")
     if isinstance(login, str) and not CONFIG.allows(login):
         return None, (jsonify({"error": "Repository not found"}), 404)
@@ -170,12 +209,12 @@ def _cdn_cached(response: Response) -> Response:
     M33). Repos change slowly, and a repo made private drops out within the
     hour. Only a 200 is marked: errors and refusals are never cached.
 
-    The CDN keys on the full URL. The GitHub routes refuse any query string
+    The GitHub routes refuse any query string
     with a 400 (_github_query_refused in index.py), and any repo or spelling
     the project files don't link with a 404 (_guard_repo_request), before the
     rate limiter or GitHub is asked. What reaches GitHub is then the linked
     repos' misses and their uncached answers, such as a 204, and the
-    site-wide hourly window (_github_get) bounds those.
+    hourly windows (_github_budget_or_error) bound those.
     """
     response.headers["Cache-Control"] = "public, s-maxage=3600"
     return response
@@ -196,12 +235,9 @@ def _proxy_sub_resource(
     the resource being absent goes to ``_github_unavailable``."""
     candidates = (path,) if isinstance(path, str) else path
     for i, candidate in enumerate(candidates):
-        try:
-            r = _github_get(f"{GITHUB_API}/repos/{owner}/{repo_name}{candidate}")
-        except requests.RequestException as e:
-            return _github_unavailable(endpoint, repo_name, exc=e)
-        if r is None:
-            return _github_budget_spent(endpoint, repo_name)
+        r, error = _github_get(owner, repo_name, endpoint, candidate)
+        if error is not None:
+            return error
         # A 404 on any but the last candidate just means "try the next one";
         # only the final candidate's absence is the resource being missing.
         if r.status_code == 404 and i < len(candidates) - 1:

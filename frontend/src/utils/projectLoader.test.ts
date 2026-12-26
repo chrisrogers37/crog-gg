@@ -36,7 +36,8 @@ describe("loadProjects", () => {
       ["shared", false],
       ["other", true],
     ]);
-    expect(fetchMock.mock.calls).toEqual([[PROJECT_CATALOGUE_PATH]]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(PROJECT_CATALOGUE_PATH, { signal: expect.any(AbortSignal) });
   });
 
   it("refuses a non-ok catalogue response", async () => {
