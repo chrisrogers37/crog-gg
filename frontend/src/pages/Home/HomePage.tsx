@@ -111,7 +111,11 @@ function HomeContent() {
   // Before the early returns, so the menu lists the sections while loading.
   useSectionMenu(MENU_SECTIONS);
 
-  const restoreProjectReturn = useProjectReturn(bioLoad === "ready" && projectsLoad === "ready");
+  const restoreProjectReturn = useProjectReturn(
+    bioLoad === "ready" && projectsLoad === "ready",
+    timelineLoad !== "loading",
+    answered,
+  );
 
   // A link to a section (/#music) lands on it once every file above it is in
   // and SUMMON has its answer, since its button sits under the About text:

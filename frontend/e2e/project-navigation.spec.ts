@@ -127,6 +127,61 @@ for (const source of ["/#projects", "/"]) {
   });
 }
 
+async function keyboardReturn(page: Page, beforeLoad = false) {
+  const selected = sectionLink(page, "charlie");
+  await selected.evaluate((link) => link.scrollIntoView({ block: "center", behavior: "instant" }));
+  await selected.focus();
+  await settle(page);
+  const top = await measure(selected);
+  await page.keyboard.press("Enter");
+  if (beforeLoad) await page.waitForURL("**/projects/charlie");
+  else await expect(footer(page)).toBeVisible();
+  await page.goBack();
+  await expect(selected).toBeFocused();
+  await expectPosition(page, selected, top);
+  return { selected, top };
+}
+
+test("keyboard Back before the project page loads keeps the selected row", async ({ page }) => {
+  test.skip(!site.sections.some(({ id }) => id === "projects"), "This site has no home projects section");
+  const held = deferred<void>();
+  await page.route("**/src/pages/Projects/ProjectDetailPage.tsx*", async (route) => {
+    await held.promise;
+    await route.continue();
+  });
+  await page.goto("/#projects");
+  await expect(page.locator("#projects > h2")).toBeInViewport();
+  try {
+    await keyboardReturn(page, true);
+  } finally {
+    held.resolve();
+  }
+});
+
+for (const scrollAway of [false, true]) {
+  test(`late timeline respects keyboard return after Back (manual scroll: ${scrollAway})`, async ({ page }) => {
+    const sections = site.sections.map(({ id }) => id);
+    test.skip(!sections.includes("journey") || sections.indexOf("journey") >= sections.indexOf("projects"),
+      "Requires a journey before projects");
+    const held = deferred<void>();
+    await page.route("**/content/timeline.yaml", async (route) => {
+      await held.promise;
+      await route.continue();
+    });
+    await page.goto("/#projects");
+    await page.addStyleTag({ content: "* { overflow-anchor: none !important; }" });
+    const { selected, top } = await keyboardReturn(page);
+    if (scrollAway) await page.evaluate(() => scrollBy({ top: -150, behavior: "instant" }));
+    const y = await page.evaluate(() => window.scrollY);
+    held.resolve();
+    await expect(page.locator("#journey .timeline-entry").first()).toBeAttached();
+    await settle(page);
+    await expect(selected).toBeFocused();
+    if (scrollAway) expect(await page.evaluate(() => window.scrollY)).toBe(y);
+    else await expectPosition(page, selected, top);
+  });
+}
+
 test("keyboard return works before the photo strip loads and never steals focus back", async ({ page, browserName }) => {
   test.skip(!site.sections.some(({ id }) => id === "projects"), "This site has no home projects section");
   const held = deferred<void>();
@@ -138,16 +193,7 @@ test("keyboard return works before the photo strip loads and never steals focus 
   const timeline = page.waitForResponse("**/content/timeline.yaml");
   await page.goto("/#projects");
   await timeline;
-  const selected = sectionLink(page, "charlie");
-  await selected.evaluate((link) => link.scrollIntoView({ block: "center", behavior: "instant" }));
-  await selected.focus();
-  await settle(page);
-  const top = await measure(selected);
-  await page.keyboard.press("Enter");
-  await expect(footer(page)).toBeVisible();
-  await page.goBack();
-  await expect(selected).toBeFocused();
-  await expectPosition(page, selected, top);
+  await keyboardReturn(page);
   await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
   const next = sectionLink(page, "delta");
   await expect(next).toBeFocused();

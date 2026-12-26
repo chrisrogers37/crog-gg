@@ -9,6 +9,7 @@ object), and a `from requests import get` would silently escape the patches.
 
 import logging
 import os
+import re
 from functools import lru_cache
 
 import requests
@@ -138,13 +139,25 @@ def _github_budget_or_error(endpoint: str, repo: str):
     return None
 
 
-def _github_get(url: str, endpoint: str, repo: str):
-    if (error := _github_budget_or_error(endpoint, repo)) is not None:
-        return None, error
-    try:
-        return requests.get(url, headers=github_headers(), timeout=GITHUB_TIMEOUT_SECONDS), None
-    except requests.RequestException as exc:
-        return None, _github_unavailable(endpoint, repo, exc=exc)
+def _github_get(owner: str, repo: str, endpoint: str, resource: str = ""):
+    """Budget each request, including a rename to GitHub's numeric repository URL."""
+    url = f"{GITHUB_API}/repos/{owner}/{repo}{resource}"
+    for hop in range(2):
+        if (error := _github_budget_or_error(endpoint, repo)) is not None:
+            return None, error
+        try:
+            response = requests.get(
+                url, headers=github_headers(), timeout=GITHUB_TIMEOUT_SECONDS, allow_redirects=False
+            )
+        except requests.RequestException as exc:
+            return None, _github_unavailable(endpoint, repo, exc=exc)
+        if response.status_code not in (301, 302, 307, 308):
+            return response, None
+        # Follow at most once, on this API only, for exactly the same resource.
+        target = response.headers.get("Location", "").removeprefix(GITHUB_API)
+        if hop or not re.fullmatch(r"/repositories/[0-9]+" + re.escape(resource), target):
+            return None, _github_unavailable(endpoint, repo, r=response)
+        url = GITHUB_API + target
 
 
 def _github_budget_spent(endpoint: str, repo: str):
@@ -168,7 +181,7 @@ def _fetch_public_repo(owner: str, repo_name: str, endpoint: str):
     proxy can't be used as an oracle for private repo names. Any other upstream
     failure is GitHub's, not the repo's, and goes to ``_github_unavailable``.
     """
-    r, error = _github_get(f"{GITHUB_API}/repos/{owner}/{repo_name}", endpoint, repo_name)
+    r, error = _github_get(owner, repo_name, endpoint)
     if error is not None:
         return None, error
     if r.status_code == 404:
@@ -183,8 +196,7 @@ def _fetch_public_repo(owner: str, repo_name: str, endpoint: str):
         return None, _github_unavailable(endpoint, repo_name, r=r)
     if data.get("private"):
         return None, (jsonify({"error": "Repository not found"}), 404)
-    # GitHub answers a renamed or transferred repo with a redirect, which
-    # requests follows: serve it only if its owner is still one we serve.
+    # After a rename or transfer, the new owner must still be one we serve.
     login = (data.get("owner") or {}).get("login")
     if isinstance(login, str) and not CONFIG.allows(login):
         return None, (jsonify({"error": "Repository not found"}), 404)
@@ -223,7 +235,7 @@ def _proxy_sub_resource(
     the resource being absent goes to ``_github_unavailable``."""
     candidates = (path,) if isinstance(path, str) else path
     for i, candidate in enumerate(candidates):
-        r, error = _github_get(f"{GITHUB_API}/repos/{owner}/{repo_name}{candidate}", endpoint, repo_name)
+        r, error = _github_get(owner, repo_name, endpoint, candidate)
         if error is not None:
             return error
         # A 404 on any but the last candidate just means "try the next one";
