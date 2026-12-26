@@ -106,23 +106,25 @@ for (const { width, height, theme } of [
   });
 }
 
-test("keyboard return resumes tabbing from the selected home row", async ({ page, browserName }) => {
-  test.skip(!site.sections.some(({ id }) => id === "projects"), "This site has no home projects section");
-  await page.goto("/#projects");
-  const selected = sectionLink(page, "charlie");
-  await expect(page.locator("#projects > h2")).toBeInViewport();
-  await selected.evaluate((link) => link.scrollIntoView({ block: "center", behavior: "instant" }));
-  await selected.focus();
-  await settle(page);
-  const top = await measure(selected);
-  await page.keyboard.press("Enter");
-  await expect(footer(page)).toBeVisible();
-  await page.goBack();
-  await expect(selected).toBeFocused();
-  await expectPosition(page, selected, top);
-  await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
-  await expect(sectionLink(page, "delta")).toBeFocused();
-});
+for (const source of ["/#projects", "/"]) {
+  test(`keyboard return resumes tabbing from the selected home row at ${source}`, async ({ page, browserName }) => {
+    test.skip(!site.sections.some(({ id }) => id === "projects"), "This site has no home projects section");
+    await page.goto(source);
+    const selected = sectionLink(page, "charlie");
+    if (source.includes("#")) await expect(page.locator("#projects > h2")).toBeInViewport();
+    await selected.evaluate((link) => link.scrollIntoView({ block: "center", behavior: "instant" }));
+    await selected.focus();
+    await settle(page);
+    const top = await measure(selected);
+    await page.keyboard.press("Enter");
+    await expect(footer(page)).toBeVisible();
+    await page.goBack();
+    await expect(selected).toBeFocused();
+    await expectPosition(page, selected, top);
+    await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+    await expect(sectionLink(page, "delta")).toBeFocused();
+  });
+}
 
 test("keeps snapshots independent for home entries with identical URLs", async ({ page }) => {
   test.skip(!site.sections.some(({ id }) => id === "projects"), "This site has no home projects section");

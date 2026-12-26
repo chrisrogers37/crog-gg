@@ -33,8 +33,11 @@ export function captureProjectReturn(event: MouseEvent<HTMLElement>) {
 
   const source = window.location;
   const destination = new URL(anchor.href);
+  // Keyboard and assistive clicks have no click count. Tabbing down to
+  // Projects doesn't set #projects, but Back should still resume there.
+  const restoreFocus = event.detail === 0;
   if (
-    source.pathname !== "/" || source.hash !== "#projects" ||
+    source.pathname !== "/" || (!restoreFocus && source.hash !== "#projects") ||
     destination.origin !== source.origin || !/^\/projects\/[^/]+$/.test(destination.pathname) ||
     destination.search || destination.hash
   ) return;
@@ -51,8 +54,7 @@ export function captureProjectReturn(event: MouseEvent<HTMLElement>) {
     source: address(source),
     destination: destination.pathname,
     top: anchor.getBoundingClientRect().top,
-    // Keyboard and assistive activations dispatch clicks with no click count.
-    restoreFocus: event.detail === 0,
+    restoreFocus,
   };
 }
 
