@@ -29,6 +29,7 @@ import pytest
 from api._lib import rate_limit, redis_client
 from api._lib.request_utils import Visitor
 from api.index import (
+    COOLDOWN_SECONDS,
     REGEN_DAILY_WINDOW,
     REGEN_GLOBAL_DAILY_MAX,
     REGEN_GLOBAL_KEY,
@@ -64,6 +65,22 @@ def test_outage_returns_503_and_spends_nothing(client, metering_broken):
     r = client.post("/api/regenerate", json=_BODY)
     assert r.status_code == 503
     assert r.get_json()["error"] == "regeneration temporarily unavailable"
+    assert "cooldown_total" not in r.get_json()
+
+
+@pytest.mark.parametrize(
+    "reply", [{"error": "OOM"}, {"result": False}, {"result": True}, {"result": 0, "error": "OOM"}]
+)
+def test_daily_metering_failure_reports_the_claimed_cooldown(client, real_limiter, reply):
+    # Only the first write succeeded. The page needs the same countdown as
+    # for a budget refusal. The autouse OpenAI fixture forbids a model call.
+    claim = [{"result": "OK"}, {"result": COOLDOWN_SECONDS}]
+    with patch.object(redis_client, "_post", side_effect=[claim, reply]) as post:
+        response = client.post("/api/regenerate", json=_BODY)
+    assert post.call_count == 2
+    assert response.status_code == 503
+    assert response.get_json()["error"] == "regeneration temporarily unavailable"
+    assert response.get_json()["cooldown_total"] == COOLDOWN_SECONDS
 
 
 def test_outage_blocks_every_section_of_a_multi_section_request(client, metering_broken, notes_section):
