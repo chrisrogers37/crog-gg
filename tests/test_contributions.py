@@ -64,6 +64,7 @@ def _reply(status_code=200, json_data=None):
 
 @pytest.fixture
 def token(monkeypatch):
+    monkeypatch.delenv("GITHUB_VISITOR_HOURLY_MAX", raising=False)
     monkeypatch.setattr(contributions, "CONTRIBUTIONS_TOKEN", _TOKEN)
 
 
@@ -269,6 +270,22 @@ def test_each_read_takes_a_slot_in_the_site_wide_window(client, token):
 def test_a_visitor_over_the_per_minute_limit_gets_a_429_without_a_github_call(client, token):
     def consume(limits, window_seconds, cost=1, fail_open=False):
         return next(iter(limits)) if any(key.startswith("ratelimit:gh:contributions:") for key in limits) else None
+
+    with (
+        patch("api.index.rate_limit.check_and_consume", side_effect=consume),
+        patch("api.index.requests.post") as post,
+    ):
+        r = client.get("/api/v1/github/contributions")
+    assert r.status_code == 429
+    post.assert_not_called()
+
+
+def test_a_visitor_over_the_hourly_limit_gets_a_429_without_a_github_call(client, token, monkeypatch):
+    # GITHUB_VISITOR_HOURLY_MAX counts a visitor's GitHub calls across the routes, this one's too.
+    monkeypatch.setenv("GITHUB_VISITOR_HOURLY_MAX", "1")
+
+    def consume(limits, window_seconds, cost=1, fail_open=False):
+        return next((key for key in limits if key.startswith("ratelimit:gh_hourly:")), None)
 
     with (
         patch("api.index.rate_limit.check_and_consume", side_effect=consume),

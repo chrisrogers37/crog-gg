@@ -7,9 +7,8 @@ contributions as the profile does. The token is sent to GitHub alone: no reply
 carries it and no log line names it. Without it, the route answers 204 without
 calling GitHub, and the page shows no calendar.
 
-GitHub and the limiter are called through their modules (``requests.post``,
-``rate_limit.check_and_consume``), as in github_proxy.py, so the tests' patches
-reach them.
+GitHub is called through its module (``requests.post``), as in github_proxy.py,
+so the tests' patches reach it.
 """
 
 import os
@@ -19,14 +18,10 @@ from datetime import date
 import requests
 from flask import jsonify
 
-from api._lib import rate_limit
 from api._lib.github_proxy import (
-    GH_GLOBAL_HOURLY_MAX,
-    GH_GLOBAL_KEY,
-    GH_GLOBAL_WINDOW,
     _cdn_cached,
     _gh_rate_limit_or_429,
-    _github_budget_spent,
+    _github_budget_or_error,
     _github_unavailable,
 )
 from api._lib.request_utils import GITHUB_API, GITHUB_TIMEOUT_SECONDS, github_headers
@@ -120,9 +115,9 @@ def contributions_reply():
     if (resp := _gh_rate_limit_or_429("contributions")) is not None:
         return resp
     owner = CONFIG.github_owner
-    # A slot in the same site-wide window as every other GitHub call (_github_get).
-    if rate_limit.check_and_consume({GH_GLOBAL_KEY: GH_GLOBAL_HOURLY_MAX}, GH_GLOBAL_WINDOW, fail_open=True):
-        return _github_budget_spent("contributions", owner)
+    # Counted in the same hourly windows as every other GitHub call.
+    if (error := _github_budget_or_error("contributions", owner)) is not None:
+        return error
     try:
         r = requests.post(
             GRAPHQL_URL,
