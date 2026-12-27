@@ -60,6 +60,11 @@ page_copy:
 # (the mobile menu), contact (the contact section), music (the music section) and
 # schema (the Person schema's sameAs). The label is the visible text.
 socials:
+  - id: telegram
+    label: telegram
+    icon: telegram
+    url: https://t.me/crogcrogcrog
+    show_in: [contact]
   - id: github
     label: github
     icon: github
@@ -70,11 +75,6 @@ socials:
     icon: linkedin
     url: https://www.linkedin.com/in/chrisrogers37/
     show_in: [footer, menu, contact, schema]
-  - id: telegram
-    label: telegram
-    icon: telegram
-    url: https://t.me/crogcrogcrog
-    show_in: [contact]
   - id: instagram
     label: "@cr0g"
     icon: instagram
