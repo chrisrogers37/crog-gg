@@ -38,10 +38,15 @@ function useScrollToTopOnNavigate() {
     const toTop = () => window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     root.style.scrollBehavior = "auto";
     toTop();
-    requestAnimationFrame(() => {
+    const frame = requestAnimationFrame(() => {
       toTop();
       root.style.scrollBehavior = "";
     });
+    // An immediate Back can restore the project link before that frame.
+    return () => {
+      cancelAnimationFrame(frame);
+      root.style.scrollBehavior = "";
+    };
   }, [pathname, hash, navigationType]);
 }
 

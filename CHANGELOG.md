@@ -7,6 +7,14 @@ Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepac
 
 - The home page's projects section opens with the GitHub contribution calendar for the last year: the total, then a square per day shaded by GitHub's contribution level in the site's blue, in both themes. Phones show the latest 18 weeks. The API reads it with the new `GITHUB_CONTRIBUTIONS_TOKEN`, and without the token, or when GitHub doesn't answer, the calendar stays hidden.
 
+## Unreleased
+
+### Fixed
+
+- Stalled content requests reach the existing retry or fallback state. Concurrent GitHub reads share a deadline and a request. Back restores keyboard focus on home project links.
+- Empty rewrite sections and ambiguous Redis replies stop before model calls. A failed daily write reports a confirmed cooldown. Redis configuration requires a matching pair of settings.
+- Protected smoke checks require a verified deployment pin and validate all six health fields. Operators can configure a per-visitor hourly GitHub limit alongside the site budget.
+
 ## 2026-12-15
 
 ### Added

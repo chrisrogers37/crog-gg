@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
 import { makeRepository } from "../test/builders";
+import { deferred } from "../test/deferred";
 import { githubService, type ReadmeResponse } from "./githubService";
 
 const REPO = makeRepository({
@@ -41,6 +42,113 @@ describe("githubService", () => {
     // Clear cache before each test
     githubService.clearCache();
     vi.clearAllMocks();
+  });
+
+  describe("pending reads", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("shares each read by endpoint, owner and name, including an absent README", async () => {
+      const request = vi.fn<typeof fetch>()
+        .mockResolvedValueOnce(Response.json(REPO))
+        .mockResolvedValueOnce(new Response(null, { status: 204 }))
+        .mockResolvedValueOnce(Response.json({ ...REPO, forks_count: 2 }))
+        .mockResolvedValueOnce(Response.json({ ...REPO, forks_count: 3 }));
+      globalThis.fetch = request;
+
+      const results = await Promise.all([
+        githubService.getRepository("a", "one"),
+        githubService.getReadme("a", "one"),
+        githubService.getRepository("b", "one"),
+        githubService.getRepository("a", "two"),
+        githubService.getRepository("a", "one"),
+        githubService.getReadme("a", "one"),
+      ]);
+      expect(results).toEqual([
+        FIGURES, null, { ...FIGURES, forks_count: 2 }, { ...FIGURES, forks_count: 3 }, FIGURES, null,
+      ]);
+      expect(await githubService.getReadme("a", "one")).toBeNull();
+      expect(request).toHaveBeenCalledTimes(4);
+    });
+
+    it("releases the shared request on failure and again when a successful entry expires", async () => {
+      vi.useFakeTimers();
+      globalThis.fetch = vi.fn<typeof fetch>()
+        .mockResolvedValueOnce(new Response(null, { status: 503 }))
+        .mockResolvedValueOnce(Response.json(REPO))
+        .mockResolvedValueOnce(Response.json({ ...REPO, forks_count: 12 }));
+      const read = () => githubService.getRepository("owner", "one");
+      const results = await Promise.allSettled([read(), read()]);
+      expect(results.map(({ status }) => status)).toEqual(["rejected", "rejected"]);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(await read()).toEqual(FIGURES);
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect((await read()).forks_count).toBe(12);
+    });
+
+    it("aborts stalled headers and releases all waiting callers for retry", async () => {
+      vi.useFakeTimers();
+      const held = deferred<Response>();
+      const request = vi.fn<typeof fetch>()
+        .mockReturnValueOnce(held.promise)
+        .mockResolvedValueOnce(Response.json(REPO));
+      globalThis.fetch = request;
+      const read = () => githubService.getRepository("owner", "one");
+      const results = Promise.allSettled([read(), read()]);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(request.mock.calls[0][1]?.signal?.aborted).toBe(true);
+      expect((await results).map(({ status }) => status)).toEqual(["rejected", "rejected"]);
+      expect(await read()).toEqual(FIGURES);
+      held.resolve(Response.json({ ...REPO, forks_count: 12 }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await read()).toEqual(FIGURES);
+      expect(request).toHaveBeenCalledTimes(2);
+    });
+
+    it("bounds a README's JSON within the original deadline even if the body ignores abort", async () => {
+      vi.useFakeTimers();
+      const headers = deferred<Response>();
+      const body = deferred<ReadmeResponse>();
+      const response = new Response();
+      const json = vi.spyOn(response, "json").mockReturnValue(body.promise);
+      const request = vi.fn<typeof fetch>()
+        .mockReturnValueOnce(headers.promise)
+        .mockResolvedValueOnce(new Response(null, { status: 204 }));
+      globalThis.fetch = request;
+      const read = () => githubService.getReadme("owner", "one");
+      const result = Promise.allSettled([read()]);
+      await vi.advanceTimersByTimeAsync(30_000);
+      headers.resolve(response);
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(json).toHaveBeenCalledOnce();
+      expect(request.mock.calls[0][1]?.signal?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(request.mock.calls[0][1]?.signal?.aborted).toBe(true);
+      expect((await result)[0].status).toBe("rejected");
+      expect(await read()).toBeNull();
+      body.resolve(readmeReply(btoa("old")));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await read()).toBeNull();
+      expect(request).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not let a pre-clear result populate the cache or evict the new pending read", async () => {
+      const first = deferred<Response>();
+      const second = deferred<Response>();
+      globalThis.fetch = vi.fn<typeof fetch>()
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise);
+      const read = () => githubService.getRepository("owner", "one");
+      const before = read();
+      githubService.clearCache();
+      const after = read();
+      first.resolve(Response.json({ ...REPO, forks_count: 12 }));
+      await before;
+      const concurrent = read();
+      second.resolve(Response.json(REPO));
+      expect(await Promise.all([after, concurrent])).toEqual([FIGURES, FIGURES]);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe("getRepository", () => {
