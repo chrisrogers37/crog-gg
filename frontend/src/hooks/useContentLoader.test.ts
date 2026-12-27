@@ -9,14 +9,34 @@ afterEach(() => {
 });
 
 describe("useContentLoader", () => {
-  it("loads the content once, when the app mounts, and not again on a re-render", () => {
+  it("starts all home content together on a cold home visit", () => {
     const loadContent = vi.fn();
-    useContentStore.setState({ loadContent });
+    const reloadProjects = vi.fn();
+    useContentStore.setState({ loadContent, reloadProjects });
 
-    const { rerender } = renderHook(() => useContentLoader());
-    rerender();
-    rerender();
+    const { rerender } = renderHook(useContentLoader, { initialProps: "/" });
+    rerender("/projects/example");
+    rerender("/");
 
+    expect(loadContent).toHaveBeenCalledExactlyOnceWith({ includeProjects: true });
+    expect(reloadProjects).not.toHaveBeenCalled();
+  });
+
+  it("loads the catalogue on detail and home data only on first entry to home", () => {
+    const loadContent = vi.fn();
+    const reloadProjects = vi.fn();
+    useContentStore.setState({ loadContent, reloadProjects });
+
+    const { rerender } = renderHook(useContentLoader, { initialProps: "/projects/example" });
+    expect(loadContent).not.toHaveBeenCalled();
+    expect(reloadProjects).toHaveBeenCalledOnce();
+
+    rerender("/");
+    expect(loadContent).toHaveBeenCalledExactlyOnceWith({ includeProjects: false });
+
+    rerender("/projects");
+    rerender("/");
     expect(loadContent).toHaveBeenCalledOnce();
+    expect(reloadProjects).toHaveBeenCalledOnce();
   });
 });

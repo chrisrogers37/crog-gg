@@ -165,7 +165,7 @@ await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 - Project cards on `/` and `/projects` share `content/projectPresentation.ts` and `common/ProjectMark.tsx`. Select a `brand` in project YAML; keep copy and destinations in that same file. Raw colors belong in `palette.ts`. Reuse the marks in detail pages, and preserve legacy `icon` support for forks.
 - Bio, experience, education, skills, timeline, showcase, projects all loaded from YAML
 - Projects are in `site/public/content/projects/` directory
-- Loading chain: `contentStore.loadContent` → `utils/*Loader.ts` → YAML files at runtime. The rendered ones (bio, timeline, projects, showcase) are held to their shapes in `config/contentSchema.ts` (#190), by the build and site:check too; on the page, a file that fails takes down only its own section
+- `contentStore.loadContent` calls `utils/*Loader.ts`. The bio, timeline and showcase loaders fetch YAML directly. The projects loader fetches `/content/projects/catalogue.json`, which Vite generates from the curated project index and listed YAML for build and dev. The build uses the shared reader for prerendered project pages and the sitemap. `config/contentSchema.ts` checks the rendered content in the browser, build and `site:check`. A failure stays within its content section
 - Each file's fields, where it shows and its gotchas: [documentation/CONTENT.md](documentation/CONTENT.md)
 
 ## Design System

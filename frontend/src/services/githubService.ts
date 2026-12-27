@@ -121,6 +121,11 @@ function parseReply<T>(source: string, reply: unknown, check: Check<T>): T {
   return parsed;
 }
 
+// The proxy allows 10 seconds per GitHub call. A README may need three
+// (metadata, preferred file, fallback). Leave some room for the round trip.
+const REPO_TIMEOUT_MS = 15_000;
+const README_TIMEOUT_MS = 35_000;
+
 /**
  * GitHub Service
  *
@@ -130,6 +135,7 @@ function parseReply<T>(source: string, reply: unknown, check: Check<T>): T {
 class GitHubService {
   private baseUrl: string;
   private cache: Map<string, { data: unknown; timestamp: number }>;
+  private pending = new Map<string, Promise<unknown>>();
   private cacheTTL: number = 5 * 60 * 1000; // 5 minutes
 
   constructor() {
@@ -138,11 +144,13 @@ class GitHubService {
   }
 
   /**
-   * Get cached data or fetch fresh
+   * Share one in-flight read and deadline per resource. Only the current
+   * request can update the cache, even across clearCache() or a timeout.
    */
   private async cachedFetch<T>(
     key: string,
-    fetcher: () => Promise<T>,
+    fetcher: (signal: AbortSignal) => Promise<T>,
+    timeoutMs = REPO_TIMEOUT_MS,
   ): Promise<T> {
     const cached = this.cache.get(key);
 
@@ -150,9 +158,28 @@ class GitHubService {
       return cached.data as T;
     }
 
-    const data = await fetcher();
-    this.cache.set(key, { data, timestamp: Date.now() });
-    return data;
+    const pending = this.pending.get(key);
+    if (pending) return pending as Promise<T>;
+
+    const controller = new AbortController();
+    const read = fetcher(controller.signal);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(controller.signal.reason);
+      }, timeoutMs);
+    });
+    const request = Promise.race([read, deadline]);
+    this.pending.set(key, request);
+    try {
+      const data = await request;
+      if (this.pending.get(key) === request) this.cache.set(key, { data, timestamp: Date.now() });
+      return data;
+    } finally {
+      clearTimeout(timer);
+      if (this.pending.get(key) === request) this.pending.delete(key);
+    }
   }
 
   /**
@@ -160,9 +187,10 @@ class GitHubService {
    * site.yaml allows it (#189).
    */
   async getRepository(owner: string, repoName: string): Promise<RepoFigures> {
-    return this.cachedFetch(`repo:${owner}/${repoName}`, async () => {
+    return this.cachedFetch(`repo:${owner}/${repoName}`, async (signal) => {
       const response = await fetch(`${this.baseUrl}/repo/${owner}/${repoName}`, {
         credentials: "include",
+        signal,
       });
 
       if (!response.ok) {
@@ -177,9 +205,10 @@ class GitHubService {
    * Fetch repository README content
    */
   async getReadme(owner: string, repoName: string): Promise<Readme | null> {
-    return this.cachedFetch(`readme:${owner}/${repoName}`, async () => {
+    return this.cachedFetch(`readme:${owner}/${repoName}`, async (signal) => {
       const response = await fetch(`${this.baseUrl}/readme/${owner}/${repoName}`, {
         credentials: "include",
+        signal,
       });
 
       // The proxy answers 204, with no body, for a repo with no README.
@@ -202,7 +231,7 @@ class GitHubService {
         htmlUrl: data.html_url,
         downloadUrl: data.download_url,
       };
-    });
+    }, README_TIMEOUT_MS);
   }
 
   /**
@@ -210,6 +239,7 @@ class GitHubService {
    */
   clearCache(): void {
     this.cache.clear();
+    this.pending.clear();
   }
 }
 

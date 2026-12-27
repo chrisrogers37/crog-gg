@@ -8,9 +8,9 @@ import { cardSource, cardWords, textOf } from "../test/site";
 /**
  * The site's link-preview cards (#174): its own (seo.image in site.yaml), and
  * any project's (`share_card` in its file), each a PNG the head points crawlers at.
- * Each is there at the size the head declares, says in its alt what the card
- * says where the site keeps its source (rendered by scripts/og-image/
- * render.mjs), and keeps the copy's rules.
+ * Check PNG dimensions, matching source filenames, alt text against source
+ * copy, and tone. After editing a source, run scripts/og-image/render.mjs
+ * from frontend/ and review the regenerated PNG.
  */
 const PUBLIC = join(__SITE_DIR__, "public");
 
@@ -45,7 +45,7 @@ describe("the link-preview cards", () => {
     }
   });
 
-  it("say in their alt what the card says, where the site keeps their sources", (ctx) => {
+  it("match their alt text to the source wording, where a site keeps sources", (ctx) => {
     const sourced = cards.flatMap(([name, card]) => {
       const source = cardSource(card.path);
       return source ? [{ name, card, source }] : [];
@@ -58,7 +58,7 @@ describe("the link-preview cards", () => {
     for (const { name, card, source } of sourced) expect(cardWords(source), name).toBe(card.alt);
   });
 
-  it("are what each site/<name>.html renders to (render.mjs)", (ctx) => {
+  it("have a configured PNG filename for each HTML source", (ctx) => {
     // So a card dropped from its file, or a stray source, fails rather than
     // leaving a PNG nothing points at.
     const sources = readdirSync(__SITE_DIR__).filter((file) => file.endsWith(".html"));

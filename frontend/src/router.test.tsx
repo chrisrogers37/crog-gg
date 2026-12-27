@@ -11,6 +11,8 @@ import { createSeo } from "./seo/site";
 import { NotFoundPage } from "./pages/NotFound";
 import { RouteError } from "./pages/RouteError";
 import { shippedProjects } from "./test/content";
+import { projectRedirects } from "./content/projectRedirects";
+import { readProjects } from "./utils/projectLoader";
 
 /**
  * Production serves only the pages the build writes, and 404s everything else
@@ -108,27 +110,37 @@ describe("routes and prerendered pages", () => {
     }
   });
 
-  it("permanently redirects the old project on Vercel without indexing it twice", () => {
-    const vercel = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../vercel.json"), "utf8"));
-    expect(vercel.redirects).toContainEqual({
-      source: "/projects/claudlobby", destination: "/projects/claudfather", permanent: true,
-    });
-    expect(pages.map((page) => page.path)).not.toContain("/projects/claudlobby");
+  it("keeps permanent project redirects and reserved IDs in sync with Vercel", async () => {
+    const vercel = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../vercel.json"), "utf8")) as {
+      redirects: { source: string; destination: string; permanent: boolean }[];
+      cleanUrls: boolean;
+      rewrites: { source: string }[];
+    };
+    const redirects = vercel.redirects.filter(({ source }) => source.startsWith("/projects/"));
+    expect(redirects).toEqual(expect.arrayContaining(
+      Array.from(projectRedirects, ([id, destination]) => ({
+        source: `/projects/${id}`, destination, permanent: true,
+      })),
+    ));
+    expect(redirects).toHaveLength(projectRedirects.size);
+    expect(routeEntries(routes).filter(({ pattern, route }) =>
+      pattern.startsWith("/projects/") && isRedirect(route),
+    ).map(({ pattern }) => pattern).sort()).toEqual(redirects.map(({ source }) => source).sort());
+
+    for (const { source, destination } of redirects) {
+      const element = matchRoutes(routes, source)?.at(-1)?.route.element as ReactElement<{ to: string }>;
+      expect(element.type).toBe(ProjectRedirect);
+      expect(element.props.to).toBe(destination);
+      expect(pages.map((page) => page.path)).not.toContain(source);
+
+      const id = source.slice("/projects/".length);
+      await expect(readProjects(async (file) =>
+        file === "index.yaml" ? "projects: [fixture.yaml]" :
+          `id: ${id}\ntitle: Example\ndescription: An example project\ncategory: tool`,
+      )).rejects.toThrow(`content/projects/fixture.yaml: ${source} is reserved and redirects to ${destination}`);
+    }
     expect(vercel.cleanUrls).toBe(true);
     expect(vercel.rewrites).not.toContainEqual(expect.objectContaining({ source: "/(.*)" }));
-  });
-
-  it("sends /projects/shuffify to /projects/raccoon, in the app and on Vercel", () => {
-    const matches = matchRoutes(routes, "/projects/shuffify") ?? [];
-    const element = matches.at(-1)?.route.element as ReactElement<{ to: string }>;
-    expect(element.type).toBe(ProjectRedirect);
-    expect(element.props.to).toBe("/projects/raccoon");
-
-    const vercel = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../vercel.json"), "utf8"));
-    expect(vercel.redirects).toContainEqual({
-      source: "/projects/shuffify", destination: "/projects/raccoon", permanent: true,
-    });
-    expect(pages.map((page) => page.path)).not.toContain("/projects/shuffify");
   });
 
   it("prerenders only pages the app renders, not its catch-all 404", () => {

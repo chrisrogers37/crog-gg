@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
-import { PROJECT_FILES, SECTIONS, SUMMON, bio, expectBelowHeader, named, site } from "./site";
+import { PROJECT_CATALOGUE_PATH } from "../src/utils/projectLoader";
+import { REGULAR_PROJECT_COUNT, SECTIONS, SUMMON, bio, expectBelowHeader, firstProjectLink, firstProjectPath, named, site } from "./site";
 
 /**
  * Home page E2E tests: the owner's page, one column (the redesign).
@@ -85,8 +86,12 @@ test.describe("Home page", () => {
 
   test("its project rows open their pages on the site (#196 M43)", async ({ page }) => {
     test.skip(!SECTIONS.some(({ id }) => id === "projects"), "the site shows no projects section");
-    const card = page.locator("#projects a.project-row-link").first();
+    const card = REGULAR_PROJECT_COUNT
+      ? page.locator("#projects a.project-row-link").first()
+      : firstProjectLink(page, "#projects");
     const href = await card.getAttribute("href");
+    await expect(page.locator(`#projects a[href="${href}"]`)).toHaveCount(1);
+    if (!REGULAR_PROJECT_COUNT) expect(href).toBe(firstProjectPath());
     expect(href).toMatch(/^\/projects\/[a-z0-9-]+$/);
     await card.click();
     await expect(page).toHaveURL(new RegExp(`${href}$`));
@@ -95,6 +100,12 @@ test.describe("Home page", () => {
   test("offers SUMMON under the About text", async ({ page }) => {
     test.skip(!SUMMON, "site.yaml turns SUMMON off");
     await expect(page.locator("#about .generate-btn")).toBeVisible();
+    const invitation = page.locator("#about .regeneration-invitation");
+    if (bio.regenerate_invitation) {
+      await expect(invitation).toHaveText(bio.regenerate_invitation);
+    } else {
+      await expect(invitation).toHaveCount(0);
+    }
   });
 
   test("has the site's footer", async ({ page }) => {
@@ -130,9 +141,8 @@ test.describe("A shared link to a section", () => {
     const others = [
       "bio.yaml",
       "timeline.yaml",
-      "projects/index.yaml",
-      ...PROJECT_FILES.map((file) => `projects/${file}`),
     ].map((file) => page.waitForResponse(`**/content/${file}`));
+    others.push(page.waitForResponse(`**${PROJECT_CATALOGUE_PATH}`));
     const stripIn = page.waitForResponse("**/content/showcase.yaml");
     await page.goto("/#contact");
     await Promise.all(others);
@@ -174,9 +184,8 @@ test.describe("Its contact link, tapped as the page opens", () => {
       "bio.yaml",
       "timeline.yaml",
       "showcase.yaml",
-      "projects/index.yaml",
-      ...PROJECT_FILES.map((file) => `projects/${file}`),
     ].map((file) => page.waitForResponse(`**/content/${file}`));
+    files.push(page.waitForResponse(`**${PROJECT_CATALOGUE_PATH}`));
     await page.goto("/");
     await Promise.all(files);
     await expect(page.locator(".image-showcase")).toBeAttached();
@@ -217,12 +226,107 @@ test.describe("Where SUMMON isn't served (#189 M21)", () => {
   // What a deployment with no OpenAI key or no Upstash answers.
   test.use({ features: { regenerate: false, github: true } });
 
-  test("the page offers no regenerate button", async ({ page }) => {
+  test("the page offers neither the regenerate button nor its invitation", async ({ page }) => {
     test.skip(site.features?.regenerate === "on", "site.yaml shows it whatever the API says");
     await page.goto("/");
     await expect(page.locator("#about")).toBeVisible();
     await expect(page.locator(".generate-btn")).toHaveCount(0);
+    await expect(page.locator(".regeneration-invitation")).toHaveCount(0);
   });
+
+  test("keeps both hidden while the features request waits and after it times out", async ({ page }) => {
+    test.skip(site.features?.regenerate === "on", "site.yaml shows it whatever the API says");
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/features", async (route) => {
+      await held;
+      await route.abort().catch(() => {}); // The browser already aborted the request.
+    });
+    const timedOut = page.waitForEvent("requestfailed", (request) =>
+      request.url().endsWith("/api/features"),
+    );
+    try {
+      await page.goto("/");
+      await expect(page.locator("#about .about-text")).toBeVisible();
+      await expect(page.locator("#about .generate-btn, #about .regeneration-invitation")).toHaveCount(0);
+      await timedOut;
+      await expect(page.locator("#about .generate-btn, #about .regeneration-invitation")).toHaveCount(0);
+    } finally {
+      release();
+    }
+  });
+});
+
+test("preserves the invitation when regenerating and resetting About", async ({ page }) => {
+  test.skip(!SUMMON, "site.yaml turns SUMMON off");
+  await page.route("**/api/limits", (route) => route.fulfill({ json: { cooldown_remaining: 0 } }));
+  const rewritten = "The rewritten About.";
+  await page.route("**/api/regenerate", (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        content: { about: { about_text: rewritten, regenerate_invitation: "A made-up invitation." } },
+      },
+    }),
+  );
+  await page.goto("/");
+  const about = page.locator("#about");
+  const body = about.locator(".about-text");
+  const invitation = about.locator(".regeneration-invitation");
+  const checkInvitation = () => bio.regenerate_invitation
+    ? expect(invitation).toHaveText(bio.regenerate_invitation)
+    : expect(invitation).toHaveCount(0);
+
+  await checkInvitation();
+  await about.locator(".generate-btn").click();
+  await expect(body).toHaveText(rewritten);
+  await checkInvitation();
+
+  await about.locator(".reset-btn").click();
+  await expect(body.locator("p")).toHaveText(bio.about_text.trim().split(/\n\s*\n/));
+  await checkInvitation();
+});
+
+test("a contact-only rewrite can be undone or restored by another rewrite", async ({ page }) => {
+  test.skip(!SUMMON, "site.yaml turns SUMMON off");
+  test.skip(!bio.location, "the bio has no contact location to rewrite");
+  const rewrittenLocation = `${bio.location} by moonlight`;
+  const rewrittenAbout = "The rewritten About.";
+  const replies = [
+    { location: rewrittenLocation },
+    { location: rewrittenLocation, about_text: rewrittenAbout },
+    { about_text: bio.about_text },
+    { location: bio.location },
+  ];
+  await page.route("**/api/limits", (route) => route.fulfill({ json: { cooldown_remaining: 0 } }));
+  await page.route("**/api/regenerate", (route) =>
+    route.fulfill({ json: { success: true, content: { about: replies.shift() } } }),
+  );
+
+  await page.goto("/");
+  const location = page.locator("#contact > .page-note");
+  const summon = page.locator("#about .generate-btn");
+  const reset = page.locator("#about .reset-btn");
+  const about = page.locator("#about .about-text");
+  const originalParagraphs = bio.about_text.trim().split(/\n\s*\n/);
+
+  await summon.click();
+  await expect(location).toHaveText(rewrittenLocation);
+  await expect(about.locator("p")).toHaveText(originalParagraphs);
+  await reset.click();
+  await expect(location).toHaveText(bio.location!);
+
+  await summon.click();
+  await expect(about).toHaveText(rewrittenAbout);
+  await expect(location).toHaveText(rewrittenLocation);
+  await summon.click();
+  await expect(about.locator("p")).toHaveText(originalParagraphs);
+  await expect(location).toHaveText(rewrittenLocation);
+  await expect(reset).toBeVisible();
+
+  await summon.click();
+  await expect(location).toHaveText(bio.location!);
+  await expect(reset).toHaveCount(0);
 });
 
 test.describe("One file that won't load (#190 M23)", () => {

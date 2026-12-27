@@ -9,6 +9,7 @@ import { githubService, type Repository } from "../../../services/githubService"
 import type { Project } from "../../../types";
 import { makeProject, makeRepository } from "../../../test/builders";
 import { claudfather } from "../../../content/claudfather";
+import { readProjects } from "../../../utils/projectLoader";
 import { ProjectDetailPage } from "../ProjectDetailPage";
 
 // Restored after each test, so a stubbed action can't leak into the next.
@@ -142,12 +143,14 @@ describe("ProjectDetailPage's Go Back", () => {
  * shows no GitHub panels, so this holds it to that.
  */
 describe("A project with a page of its own", () => {
-  it("uses Benzo's configured destinations without loading generic repository panels", () => {
+  it.each(["github", "demo"] as const)("uses Benzo's destinations with a repo in %s", (field) => {
+    const repo = `https://github.com/${OWNER}/sleep-tool`;
+    const website = field === "demo" ? repo : "https://product.example/";
     const project = makeProject({
       id: "benzo",
       title: "Benzo",
-      url: "https://product.example/",
-      github: `https://github.com/${OWNER}/sleep-tool`,
+      url: field === "demo" ? undefined : website,
+      [field]: repo,
     });
     useContentStore.setState({
       projects: [project],
@@ -159,19 +162,19 @@ describe("A project with a page of its own", () => {
     renderAt(["/projects/benzo"]);
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(project.title);
-    expect(screen.getByRole("link", { name: "visit Benzo" })).toHaveAttribute("href", project.url);
-    expect(screen.getByRole("link", { name: "get the Mac app" })).toHaveAttribute("href", `${project.github}/releases`);
-    expect(screen.getByRole("link", { name: "installation & current limits" })).toHaveAttribute("href", `${project.url}#before-install`);
-    expect(screen.getByRole("link", { name: "source on GitHub" })).toHaveAttribute("href", project.github);
-    expect(screen.getByRole("link", { name: "report an issue" })).toHaveAttribute("href", `${project.github}/issues`);
+    expect(screen.getByRole("link", { name: "visit Benzo" })).toHaveAttribute("href", website);
+    expect(screen.getByRole("link", { name: "get the Mac app" })).toHaveAttribute("href", `${repo}/releases`);
+    expect(screen.getByRole("link", { name: "installation & current limits" })).toHaveAttribute("href", `${website}#before-install`);
+    expect(screen.getByRole("link", { name: "source on GitHub" })).toHaveAttribute("href", repo);
+    expect(screen.getByRole("link", { name: "report an issue" })).toHaveAttribute("href", `${repo}/issues`);
     expect(screen.queryByRole("heading", { name: /^(repository|readme)$/i })).toBeNull();
     expect(getRepository).not.toHaveBeenCalled();
     expect(getReadme).not.toHaveBeenCalled();
   });
 
-  it("links Groundskeeper's repo, its guides and its latest release from the project file", () => {
+  it.each(["url", "demo"] as const)("links Groundskeeper's repo, guides and latest release from %s", (field) => {
     const repo = `https://github.com/${OWNER}/agent-care`;
-    const project = makeProject({ id: "groundskeeper", title: "Groundskeeper", url: repo, github: undefined });
+    const project = makeProject({ id: "groundskeeper", title: "Groundskeeper", url: undefined, [field]: repo });
     useContentStore.setState({
       projects: [project],
       loads: { ...INITIAL.loads, projects: "ready" },
@@ -231,12 +234,18 @@ describe("A standard project's links", () => {
 
   it("puts the project's link under its description", () => {
     const hero = heroOf(STANDARD);
+    expect(hero.querySelector(".project-detail-note")).toBeNull();
     expect(hero.querySelector(".page-ctas a")).toHaveAttribute("href", "https://sample-project.example");
   });
 
   it("leaves the row of links out for a project that links nowhere", () => {
     // "#" is the loader's stand-in for a project with no url, demo or repo.
-    const hero = heroOf({ ...STANDARD, url: "#" });
+    const detail_notes = ["Access is limited.", "A design note."];
+    const hero = heroOf({ ...STANDARD, url: undefined, detail_notes });
+    expect(Array.from(hero.querySelectorAll("p")).slice(-3).map((p) => p.textContent))
+      .toEqual([STANDARD.description, ...detail_notes]);
+    expect(screen.getByRole("button", { name: "go back" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "all projects" })).toHaveAttribute("href", "/projects");
     expect(hero.querySelector(".page-ctas")).toBeNull();
     expect(hero.querySelector("a")).toBeNull();
   });
@@ -275,7 +284,7 @@ describe("ProjectDetailPage across projects", () => {
     ).toBeInTheDocument();
     // By the owner in the project's own URL (#189).
     expect(githubService.getRepository).toHaveBeenCalledWith(OWNER, "alpha");
-    // The README's chunk loads on its own, so its fetch follows.
+    // The README availability check starts independently of the stats.
     await waitFor(() => expect(githubService.getReadme).toHaveBeenCalledWith(OWNER, "alpha"));
 
     await act(() => router.navigate("/projects/beta"));
@@ -333,6 +342,22 @@ describe("ProjectDetailPage's GitHub panels", () => {
     }
   });
 
+  it("keeps the visit link for a demo-only GitHub project without loading panels", async () => {
+    const demo = `https://github.com/${OWNER}/demo`;
+    const projects = await readProjects(async (file) =>
+      file === "index.yaml" ? "projects: [sample-project.yaml]" :
+        `id: sample-project\ntitle: Sample project\ndescription: A fixture\ncategory: tool\ndemo: ${demo}`,
+    );
+    useContentStore.setState({ projects });
+    githubServed();
+    renderAt(["/projects/sample-project"]);
+
+    expect(screen.getByRole("link", { name: "view on GitHub" })).toHaveAttribute("href", demo);
+    for (const panel of panels()) expect(panel).not.toBeInTheDocument();
+    expect(githubService.getRepository).not.toHaveBeenCalled();
+    expect(githubService.getReadme).not.toHaveBeenCalled();
+  });
+
   it("hides them for an owner the API doesn't serve", () => {
     githubServed();
     useContentStore.setState({
@@ -350,7 +375,7 @@ describe("ProjectDetailPage's GitHub panels", () => {
 
     // The section stands while the README is on its way.
     expect(screen.getByRole("heading", { name: /^readme$/i })).toBeInTheDocument();
-    // Its chunk loads on its own, so the fetch follows, and the answer takes it out.
+    // The reply takes the section out.
     await waitFor(() => expect(githubService.getReadme).toHaveBeenCalled());
     await waitFor(() =>
       expect(screen.queryByRole("heading", { name: /^readme$/i })).not.toBeInTheDocument(),

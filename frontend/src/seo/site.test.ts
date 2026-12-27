@@ -94,7 +94,7 @@ describe("projectMeta", () => {
     const [linked] = projectMeta(project).schemas ?? [];
     expect(linked).toMatchObject({ "@type": "SoftwareApplication", url: "https://app.example.com" });
     // "#" is the loader's stand-in for a project with no url, demo or repo.
-    const [unlinked] = projectMeta({ ...project, url: "#" }).schemas ?? [];
+    const [unlinked] = projectMeta({ ...project, url: undefined }).schemas ?? [];
     expect(unlinked).toMatchObject({
       "@type": "SoftwareApplication",
       url: `${SITE_URL}/projects/example-app`,

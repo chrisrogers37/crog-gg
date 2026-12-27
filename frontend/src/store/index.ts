@@ -4,7 +4,7 @@ export {
   useBio,
   useProjects,
   useLoad,
-  useRegenerationError,
+  useRegenerationMessage,
   useTimeline,
   useShowcase,
 } from "./contentStore";

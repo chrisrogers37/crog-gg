@@ -45,6 +45,14 @@ describe("useScrollToHash", () => {
     expect(scrolled).toHaveBeenCalledTimes(1);
   });
 
+  it.each([true, false])("gives a page-specific restoration first chance (handled: %s)", (handled) => {
+    at("#projects", "projects");
+    const restore = vi.fn(() => handled);
+    renderHook(() => useScrollToHash(true, restore));
+    expect(restore).toHaveBeenCalledOnce();
+    expect(scrolled).toHaveBeenCalledTimes(handled ? 0 : 1);
+  });
+
   it("finds an id by its encoded name", () => {
     at("#caf%C3%A9", "café");
     renderHook(() => useScrollToHash(true));

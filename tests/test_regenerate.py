@@ -121,6 +121,18 @@ def test_non_dict_content_returns_400(client):
     assert r.get_json()["error"] == "content for about must be an object"
 
 
+@pytest.mark.parametrize("sections", [{"about": {}}, {"about": {"bio": "hi"}, "notes": {}}])
+def test_empty_section_rejects_whole_request_before_metering(client, notes_section, sections):
+    with (
+        patch("api.index.rate_limit.claim_cooldown", return_value=0) as claim,
+        patch("api.index.rate_limit.check_and_consume") as consume,
+    ):
+        response = client.post("/api/regenerate", json={"sections": sections})
+    assert response.status_code == 400
+    claim.assert_not_called()
+    consume.assert_not_called()
+
+
 def test_oversized_body_returns_413(client):
     # MAX_CONTENT_LENGTH caps the body at 64KB (#90).
     payload = json.dumps({"sections": {"about": {"bio": "a" * (65 * 1024)}}})

@@ -102,7 +102,7 @@ export function ProjectList({ limit, headingLevel = 3, compact = false }: Projec
       <>
         {featured && <FeaturedProject project={featured} headingLevel={headingLevel} />}
         {shown.length > 0 && <ProjectRows projects={shown} headingLevel={headingLevel} />}
-        {limit !== undefined && (
+        {shown.length < others.length && (
           <p className="page-links">
             <Link to="/projects">all projects</Link>
           </p>

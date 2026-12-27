@@ -8,6 +8,7 @@ import {
   type SectionMenu,
 } from "../MobileMenu/sectionMenu";
 import { useContentLoader, useFeatures } from "../../../hooks";
+import { commitProjectLocation } from "../../../pages/Home/projectReturn";
 import "./Layout.css";
 
 /**
@@ -37,10 +38,15 @@ function useScrollToTopOnNavigate() {
     const toTop = () => window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     root.style.scrollBehavior = "auto";
     toTop();
-    requestAnimationFrame(() => {
+    const frame = requestAnimationFrame(() => {
       toTop();
       root.style.scrollBehavior = "";
     });
+    // An immediate Back can restore the project link before that frame.
+    return () => {
+      cancelAnimationFrame(frame);
+      root.style.scrollBehavior = "";
+    };
   }, [pathname, hash, navigationType]);
 }
 
@@ -57,10 +63,14 @@ function useScrollToTopOnNavigate() {
 export function Layout() {
   const [sectionMenu, setSectionMenu] = useState<SectionMenu | null>(null);
   useScrollToTopOnNavigate();
+  const location = useLocation();
+  const navigation = useNavigationType();
+  useLayoutEffect(() => {
+    commitProjectLocation(location, navigation);
+  }, [location, navigation]);
 
-  // Load content here rather than in a page component: Layout wraps every
-  // route, so content is fetched no matter which route the user enters on.
-  useContentLoader();
+  // Start the content fetch beside the lazy page module.
+  useContentLoader(location.pathname);
   useFeatures();
 
   return (

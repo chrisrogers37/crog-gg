@@ -2,12 +2,13 @@ import { useMemo, type ReactNode } from "react";
 import { Link } from "react-router";
 import site from "virtual:site-config";
 import type { SectionId } from "../../config/schema";
+import { splitTagline } from "../../content/bioPresentation";
 import { useRegenerateOn, useRegeneration, useScrollToHash } from "../../hooks";
 import {
   useBio,
   useContentStore,
   useLoad,
-  useRegenerationError,
+  useRegenerationMessage,
   useShowcase,
   useTimeline,
   useUIStore,
@@ -28,6 +29,7 @@ import {
   Timeline,
 } from "../../components/sections";
 import { photoSrc, photoSrcSet } from "../../utils/photos";
+import { captureProjectReturn, useProjectReturn } from "./projectReturn";
 import "./HomePage.css";
 
 /** What the mobile menu links to: site.yaml's sections, then contact. */
@@ -43,9 +45,9 @@ const HOME_PROJECTS = 6;
  * The About text, and SUMMON NEW LORE under it where the deployment serves it
  * (#189 M21). Its own component, so a press re-renders this section alone.
  */
-function AboutSection({ text }: { text: string }) {
+function AboutSection({ text, invitation }: { text: string; invitation?: string }) {
   const regenerateOn = useRegenerateOn();
-  const regenerationError = useRegenerationError();
+  const regenerationMessage = useRegenerationMessage();
   const { regenerate, reset, isRegenerating, hasModifiedContent } =
     useRegeneration();
   return (
@@ -53,15 +55,16 @@ function AboutSection({ text }: { text: string }) {
       <AboutText text={text} />
       {regenerateOn && (
         <>
+          {invitation && <p className="regeneration-invitation">{invitation}</p>}
           <ActionButtons
             onRegenerate={() => regenerate(true)}
             onReset={reset}
             isRegenerating={isRegenerating}
             hasModifiedContent={hasModifiedContent}
           />
-          {regenerationError && (
+          {regenerationMessage && (
             <div className="page-note regeneration-notice" role="status">
-              {regenerationError}
+              {regenerationMessage}
             </div>
           )}
         </>
@@ -101,12 +104,18 @@ function HomeContent() {
   const bio = useBio();
   const timeline = useTimeline();
   const showcase = useShowcase();
-  const loadContent = useContentStore((s) => s.loadContent);
+  const reloadBio = useContentStore((s) => s.reloadBio);
   const reloadTimeline = useContentStore((s) => s.reloadTimeline);
   const answered = useUIStore((s) => s.features !== null);
 
   // Before the early returns, so the menu lists the sections while loading.
   useSectionMenu(MENU_SECTIONS);
+
+  const restoreProjectReturn = useProjectReturn(
+    bioLoad === "ready" && projectsLoad === "ready",
+    timelineLoad !== "loading",
+    answered,
+  );
 
   // A link to a section (/#music) lands on it once every file above it is in
   // and SUMMON has its answer, since its button sits under the About text:
@@ -120,6 +129,7 @@ function HomeContent() {
       projectsLoad !== "loading" &&
       showcase !== null &&
       answered,
+    restoreProjectReturn,
   );
 
   if (bioLoad === "loading" || !bio) {
@@ -129,7 +139,7 @@ function HomeContent() {
         <div className="page">
           <LoadError
             message={`this page didn't load: ${bioLoad.error}.`}
-            onRetry={() => loadContent()}
+            onRetry={reloadBio}
           />
         </div>
       );
@@ -137,13 +147,14 @@ function HomeContent() {
     return <HomeSkeleton />;
   }
 
-  // The tagline's first line is the headline; the rest reads under it.
-  const [headline, ...rest] = (bio.tagline ?? "").trim().split("\n");
+  const { headline, subheading } = splitTagline(bio.tagline);
 
   // One renderer per section id site.yaml can name, so an id with no
   // component fails the type check rather than rendering nothing.
   const sectionContent: Record<SectionId, () => ReactNode> = {
-    about: () => <AboutSection text={bio.about_text} />,
+    about: () => (
+      <AboutSection text={bio.about_text} invitation={bio.regenerate_invitation} />
+    ),
     journey: () =>
       typeof timelineLoad === "object" ? (
         <LoadError
@@ -159,7 +170,7 @@ function HomeContent() {
   };
 
   return (
-    <div className="page home-page">
+    <div className="page home-page" onClickCapture={captureProjectReturn}>
       <section className="page-hero home-hero" aria-labelledby="home-heading">
         {/* src goes last: attributes are set in order, and Safari starts
             fetching src the moment it is set, before srcset can choose. */}
@@ -181,7 +192,7 @@ function HomeContent() {
               <h1 id="home-heading" className="page-headline">
                 {headline}
               </h1>
-              {rest.length > 0 && <p className="page-sub">{rest.join(" ")}</p>}
+              {subheading && <p className="page-sub">{subheading}</p>}
             </>
           ) : (
             <h1 id="home-heading" className="page-headline">

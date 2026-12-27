@@ -6,6 +6,9 @@ title: Really Personal Finance
 description: |
   know where my money stands without going to look. it pulls in every
   account and tells me what matters on Telegram.
+detail_notes:
+  - sign-up is by invitation. the source is private.
+  - i use orange when something needs my attention. the dollar sign in this project’s mark uses the same color.
 brand: really-personal-finance
 category: web-app
 technologies:

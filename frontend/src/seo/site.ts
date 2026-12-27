@@ -2,6 +2,7 @@ import type { SiteConfig } from "../config/schema";
 import { socialsIn } from "../config/socials";
 import { hasOwnPage, type OwnPageId } from "../content/ownPages";
 import type { Project } from "../types/Project";
+import { projectVisitUrl } from "../utils/projectLinks";
 
 /**
  * What each page tells crawlers and link unfurlers about itself (#174).
@@ -72,7 +73,7 @@ export const jsonLd = (schema: object) =>
 
 export type ProjectSummary = Pick<
   Project,
-  "id" | "title" | "description" | "url" | "share_card"
+  "id" | "title" | "description" | "url" | "demo" | "github" | "share_card"
 >;
 
 /** The trail ProjectDetailPage shows, and the BreadcrumbList describing it. */
@@ -188,7 +189,7 @@ export function createSeo(site: SiteConfig) {
       "@type": "SoftwareApplication",
       name: project.title,
       description,
-      url: project.url,
+      url: projectVisitUrl(project),
       mainEntityOfPage: url,
       applicationCategory: "UtilitiesApplication",
       operatingSystem: "macOS",
@@ -200,7 +201,7 @@ export function createSeo(site: SiteConfig) {
       name: project.title,
       description,
       url,
-      sameAs: project.url,
+      sameAs: projectVisitUrl(project),
       author: AUTHOR,
     }),
     // An open-source pack whose repo is its home: no operating system is
@@ -210,7 +211,7 @@ export function createSeo(site: SiteConfig) {
       "@type": "SoftwareSourceCode",
       name: project.title,
       description,
-      codeRepository: project.url,
+      codeRepository: projectVisitUrl(project),
       mainEntityOfPage: url,
       author: AUTHOR,
     }),
@@ -234,8 +235,7 @@ export function createSeo(site: SiteConfig) {
               "@type": "SoftwareApplication",
               name: project.title,
               description,
-              // "#" is the loader's stand-in for no url, demo or repo: the page is then its only address.
-              url: project.url === "#" ? absoluteUrl(path) : project.url,
+              url: projectVisitUrl(project) ?? absoluteUrl(path),
               applicationCategory: "WebApplication",
               operatingSystem: "Any",
               author: AUTHOR,

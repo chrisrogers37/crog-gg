@@ -102,8 +102,8 @@ def check_and_consume(
             *limits.values(),
             *members,
         )
-        # Inside the try: an unreadable answer must fail like an outage.
-        if not (isinstance(full, int) and 0 <= full <= len(keys)):
+        # bool is an int subclass, but only integer 0 confirms a write.
+        if type(full) is not int or not 0 <= full <= len(keys):
             raise RuntimeError(f"EVAL replied {full!r}")
     except Exception as exc:
         logger.error("rate limit unavailable (keys=%s, fail_open=%s): %s", names, fail_open, exc)
@@ -112,6 +112,21 @@ def check_and_consume(
         raise RedisUnavailable(names) from exc
 
     return keys[full - 1] if full else None
+
+
+def window_has_room(key: str, window_seconds: int, cap: int) -> bool | None:
+    """Read whether the window can admit one hit, or None if unknown."""
+    cutoff = int(time.time() * 1000) - window_seconds * 1000
+    try:
+        # Match the limiter's inclusive pruning cutoff without modifying its
+        # state. Count future scores too, just as consumption does.
+        count = redis_client.command("ZCOUNT", key, f"({cutoff}", "+inf")
+        if type(count) is not int or count < 0:
+            raise RuntimeError("ZCOUNT returned an invalid count")
+    except Exception as exc:
+        logger.warning("rate limit window check unavailable (key=%s, error=%s)", key, type(exc).__name__)
+        return None
+    return count < cap
 
 
 def get_cooldown_remaining(key: str, fail_open: bool = False) -> int:
@@ -123,7 +138,8 @@ def get_cooldown_remaining(key: str, fail_open: bool = False) -> int:
     """
     try:
         ttl = redis_client.command("TTL", key)
-        if not isinstance(ttl, int):
+        # -2 is a missing key. A cooldown without an expiry (-1) is invalid.
+        if type(ttl) is not int or (ttl < 0 and ttl != -2):
             raise RuntimeError(f"TTL replied {ttl!r}")
     except Exception as exc:
         logger.error("cooldown read unavailable (key=%s, fail_open=%s): %s", key, fail_open, exc)
@@ -144,10 +160,12 @@ def claim_cooldown(key: str, seconds: int) -> int:
     """
     try:
         claimed, ttl = redis_client.pipeline([["SET", key, "1", "NX", "EX", seconds], ["TTL", key]])
-        if claimed == "OK":
-            return 0
-        if claimed is not None or not isinstance(ttl, int):
+        if claimed not in ("OK", None) or type(ttl) is not int or (ttl < 0 and ttl != -2):
             raise RuntimeError(f"SET NX replied {claimed!r}, TTL {ttl!r}")
+        if claimed == "OK":
+            if not 0 < ttl <= seconds:
+                raise RuntimeError(f"SET NX succeeded without the expected expiry, TTL {ttl!r}")
+            return 0
     except Exception as exc:
         logger.error("cooldown claim unavailable (key=%s): %s", key, exc)
         raise RedisUnavailable(key) from exc

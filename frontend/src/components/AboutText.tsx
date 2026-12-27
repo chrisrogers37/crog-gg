@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
+import { aboutParagraphs } from "../content/bioPresentation";
 import { useMotionPreference } from "../hooks/useMotionPreference";
 
 /**
@@ -8,7 +9,7 @@ import { useMotionPreference } from "../hooks/useMotionPreference";
  */
 export function AboutText({ text }: { text: string }) {
   const reduceMotion = useMotionPreference();
-  const paragraphs = text.trim().split(/\n\s*\n/);
+  const paragraphs = aboutParagraphs(text);
   return (
     <AnimatePresence mode="wait" initial={false}>
       <motion.div

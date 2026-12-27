@@ -2,6 +2,48 @@
 
 Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The site deploys continuously from `main`, so entries are grouped by date (US Eastern) rather than by version.
 
+## Unreleased
+
+### Fixed
+
+- Stalled content requests reach the existing retry or fallback state. Concurrent GitHub reads share a deadline and a request. Back restores keyboard focus on home project links.
+- Empty rewrite sections and ambiguous Redis replies stop before model calls. A failed daily write reports a confirmed cooldown. Redis configuration requires a matching pair of settings.
+- Protected smoke checks require a verified deployment pin and validate all six health fields. Operators can configure a per-visitor hourly GitHub limit alongside the site budget.
+
+## 2026-12-15
+
+### Added
+
+- Post-deploy smoke verifies the complete catalogue and the health response. The design audit checks for real test assertions on main, and the fork guide describes smoke eligibility and the required hero labels.
+- Journey opens with the lead engineer role at Balyasny Asset Management, starting in November 2026, with the firm's logo.
+- On phones, Journey once again connects the cards with a vertical line and circular company markers.
+
+### Changed
+
+- The API reads only listed project files. The build rejects IDs reserved for redirects, and GitHub panels use authored repository links. In development, pages still open when a listed project needs repair.
+- About opens with music and travel and leaves the job history to Journey.
+- About shows its SUMMON invitation alongside the button. SUMMON offers undo for changes to the displayed bio, including the contact location. A reply with the same displayed text gives feedback and preserves any earlier undo. Cooldown reads use the latest check or a newer SUMMON reply.
+- Retrying a failed bio reloads only the bio. Older replies can no longer overwrite newer section data.
+- The data platform lead role at Artemis ends in October 2026. The home page's Person schema lists Lead Engineer as the current title.
+- Project detail pages defer the Markdown renderer until the README opens and load home content only when visitors enter home. Repository topics expand on request so a slow GitHub response does not move the next section.
+
+### Fixed
+
+- SUMMON stops waiting for unfinished rewrites at its deadline and returns any sections that finished in time.
+- API health reports an exhausted site-wide GitHub budget even when GitHub's upstream quota has room.
+
+## 2026-12-12
+
+### Changed
+
+- Project pages and the catalogue load their project data with one request. Projects retain their authored order, and the build reports both filenames if two projects claim the same URL.
+- Standard project pages put the full README behind an expandable summary. Really Personal Finance’s page explains its invitation-only access.
+- The phone design audit checks that the expected browser captures exist. CI exercises dialog keyboard navigation in WebKit, supports portfolios with a single featured project, and checks a real project URL from the deployed sitemap.
+
+### Fixed
+
+- Returning from a project to the home page’s projects section restores the card the visitor opened. The section shows “all projects” only when more projects remain in the index.
+
 ## 2026-12-09
 
 ### Changed

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Locator, Page } from "@playwright/test";
-import { test, expect, readmeAnswer, REPO_ANSWER, seedTheme } from "./fixtures";
+import { test, expect, catalogueResponse, readmeAnswer, REPO_ANSWER, seedTheme } from "./fixtures";
 import { SECTIONS, SUMMON, site } from "./site";
 
 /**
@@ -23,8 +23,8 @@ const OWN_PAGE_BUTTONS: { path: string; name: string; family: string; hero: stri
  * standard project page can.
  *
  * - sizes: every control a visitor taps is a 44px target.
- * - left edges: the journey's and a README's text start on the page's gutter,
- *   level with the headings.
+ * - left edges: the journey's markers and a README's text start on the page's
+ *   gutter, level with the headings.
  * - pressed: a control on a screen that can't hover shows that it is pressed,
  *   with no underline, and shows nothing for a hover; a button on a brand's
  *   own surface keeps its label readable while pressed.
@@ -52,6 +52,16 @@ async function phoneAt(page: Page, width: number, isMobile: boolean) {
   if (!isMobile) await page.setViewportSize({ width, height: PHONE_HEIGHT });
 }
 
+/** The design audit also copies this spec onto a base revision that fetches YAML. */
+async function routePhoneCatalogue(page: Page, files: Record<string, object>) {
+  await page.route("**/content/projects/catalogue.json", (route) =>
+    route.fulfill(catalogueResponse(files)),
+  );
+  for (const [file, json] of Object.entries(files)) {
+    await page.route(`**/content/projects/${file}`, (route) => route.fulfill({ json }));
+  }
+}
+
 const FIXTURE = "phone-fixture";
 
 /**
@@ -60,23 +70,19 @@ const FIXTURE = "phone-fixture";
  * and README, and a live demo that differs from its link.
  */
 async function routeFixtureProject(page: Page) {
-  await page.route("**/content/projects/index.yaml", (route) =>
-    route.fulfill({ json: { projects: [`${FIXTURE}.yaml`] } }),
-  );
-  await page.route(`**/content/projects/${FIXTURE}.yaml`, (route) =>
-    route.fulfill({
-      json: {
-        id: FIXTURE,
-        title: "Phone fixture",
-        description: "A fixture.",
-        icon: "📱",
-        category: "web-app",
-        url: `https://github.com/${site.github.username}/${FIXTURE}`,
-        demo: "https://demo.example.org/",
-        technologies: ["TypeScript"],
-      },
-    }),
-  );
+  await routePhoneCatalogue(page, {
+    "index.yaml": { projects: [`${FIXTURE}.yaml`] },
+    [`${FIXTURE}.yaml`]: {
+      id: FIXTURE,
+      title: "Phone fixture",
+      description: "A fixture.",
+      icon: "📱",
+      category: "web-app",
+      url: `https://github.com/${site.github.username}/${FIXTURE}`,
+      demo: "https://demo.example.org/",
+      technologies: ["TypeScript"],
+    },
+  });
   await page.route("**/api/v1/github/repo/**", (route) =>
     route.fulfill({ json: { ...REPO_ANSWER, language: "TypeScript" } }),
   );
@@ -124,12 +130,10 @@ async function routeBrandedProjects(page: Page) {
       url: `https://github.com/${site.github.username}/groundskeeper`,
     },
   };
-  await page.route("**/content/projects/index.yaml", (route) =>
-    route.fulfill({ json: { projects: Object.keys(projects), featured: "brand-fixture.yaml" } }),
-  );
-  for (const [file, json] of Object.entries(projects)) {
-    await page.route(`**/content/projects/${file}`, (route) => route.fulfill({ json }));
-  }
+  await routePhoneCatalogue(page, {
+    "index.yaml": { projects: Object.keys(projects), featured: "brand-fixture.yaml" },
+    ...projects,
+  });
 }
 
 /** The mobile menu, open (the panel has slid in when this returns). */
@@ -256,7 +260,7 @@ test.describe("sizes", () => {
       await routeFixtureProject(page);
       await page.goto(`/projects/${FIXTURE}`);
       // The page itself, not the loading frame, which has a trail with no links.
-      // The README's own heading is an h1 too, so the page's is the first.
+      // The README can include its own heading, so the page's is the first.
       await expect(page.locator("main h1").first()).toBeVisible({ timeout: 15_000 });
 
       await expectEachTapTarget(page.locator("main .btn"), "project page button");
@@ -306,7 +310,7 @@ test.describe("left edges", () => {
       .toBe("level");
 
   for (const width of [360, 390] as const) {
-    test(`the journey's text is on the gutter, level with its heading, at ${width}px`, async ({
+    test(`the journey's markers follow the line beside the cards at ${width}px`, async ({
       page,
       isMobile,
     }) => {
@@ -317,7 +321,25 @@ test.describe("left edges", () => {
       await expect(page.locator("#journey .timeline-title").first()).toBeVisible({
         timeout: 15_000,
       });
-      await expectLevel(page, "#journey h2", "#journey .timeline-title");
+      const track = page.locator("#journey .timeline-line");
+      await expect(track).toBeVisible();
+      await expectLevel(page, "#journey h2", "#journey .timeline-dot");
+
+      const lineCenter = await track.evaluate((el) => {
+        const line = el.getBoundingClientRect();
+        return line.left + line.width / 2;
+      });
+      const entries = await page.locator("#journey .timeline-entry").evaluateAll((rows) =>
+        rows.map((row) => {
+          const marker = row.querySelector(".timeline-dot")!.getBoundingClientRect();
+          const card = row.querySelector(".timeline-card")!.getBoundingClientRect();
+          return { center: marker.left + marker.width / 2, right: marker.right, cardLeft: card.left };
+        }),
+      );
+      for (const entry of entries) {
+        expect(Math.abs(entry.center - lineCenter)).toBeLessThanOrEqual(1);
+        expect(entry.right).toBeLessThan(entry.cardLeft);
+      }
     });
 
     test(`a README's text is on the gutter, level with its heading, at ${width}px`, async ({
@@ -329,9 +351,11 @@ test.describe("left edges", () => {
       await phoneAt(page, width, isMobile);
       await routeFixtureProject(page);
       await page.goto(`/projects/${FIXTURE}`);
-      await expect(page.locator("#readme .readme-content > p").first()).toBeVisible({
-        timeout: 15_000,
-      });
+      const summary = page.locator("details.readme-disclosure > summary");
+      const paragraph = page.locator("#readme .readme-content > p").first();
+      await expect(summary.or(paragraph).filter({ visible: true })).toBeVisible({ timeout: 15_000 });
+      if (await summary.isVisible()) await summary.click();
+      await expect(paragraph).toBeVisible();
       await expectLevel(page, "#readme h2", "#readme .readme-content > p");
     });
   }
@@ -467,6 +491,7 @@ test.describe("pressed", () => {
     {
       name: "a project row",
       path: "/projects",
+      route: routeBrandedProjects,
       locate: (page) => page.locator("a.project-row-link").first(),
     },
     {

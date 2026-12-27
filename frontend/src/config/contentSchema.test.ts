@@ -44,7 +44,18 @@ describe("a project file", () => {
     expect(fallback.brand).toBeUndefined();
     expect(fallback.title).toBe(PROJECT.title);
   });
+  it.each([undefined, null, "", ["Access is limited."], ["Access is limited.", "A design note."]])(
+    "accepts and preserves optional detail notes (%j)",
+    (detail_notes) => {
+      const parsed = parseContent(projectShape, { ...PROJECT, detail_notes }, "project.yaml");
+      expect(parsed.detail_notes).toEqual(Array.isArray(detail_notes) ? detail_notes : undefined);
+    },
+  );
+
   it.each([
+    [{ detail_notes: [] }, "detail_notes:"],
+    [{ detail_notes: "an unordered value" }, "detail_notes:"],
+    [{ detail_notes: ["a note", " "] }, "detail_notes.1:"],
     [{ brand: "unknown-brand" }, "brand: expected one of"],
     [{ status: "archived" }, ""],
     [{ status: "done" }, "status: expected one of active, archived, experimental"],

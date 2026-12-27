@@ -59,6 +59,7 @@ export const bioShape = object({
   location: optional(text),
   tagline: optional(text),
   about_text: text,
+  regenerate_invitation: optional(text),
 });
 
 export const TIMELINE_ENTRY_TYPES = ["role", "education", "milestone"] as const;
@@ -102,6 +103,7 @@ export const projectShape = object({
   id: slug,
   title: text,
   description: text,
+  detail_notes: optional(list(text, { min: 1 })),
   url: optional(httpsUrl),
   github: optional(httpsUrl),
   demo: optional(httpsUrl),

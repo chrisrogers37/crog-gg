@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
 import site from "virtual:site-config";
+import { renderedBioChanged } from "../content/bioPresentation";
 import { BioData, Project } from "../types";
 import { TimelineData } from "../types/Timeline";
 import type { ShowcaseImage } from "../types/Showcase";
@@ -39,8 +40,8 @@ interface ContentState {
   // project pages'. One file can't take another's place down.
   loads: Record<LoadedContent, Load>;
   isRegenerating: boolean;
-  // Transient: the page still has content, one regeneration just did not land.
-  regenerationError: string | null;
+  // Transient feedback about the latest regeneration.
+  regenerationMessage: string | null;
 
   // Modification tracking
   hasModifiedContent: boolean;
@@ -58,9 +59,10 @@ interface ContentState {
 
 interface ContentActions {
   // Data loading: everything, then one part again after it failed
-  loadContent: () => Promise<void>;
+  loadContent: (options?: { includeProjects?: boolean }) => Promise<void>;
   reloadTimeline: () => Promise<void>;
   reloadProjects: () => Promise<void>;
+  reloadBio: () => Promise<void>;
 
   // Content regeneration
   regenerateContent: (useFantasy: boolean) => Promise<void>;
@@ -86,7 +88,7 @@ const initialState: ContentState = {
   originalBio: null,
   loads: { bio: "loading", timeline: "loading", projects: "loading" },
   isRegenerating: false,
-  regenerationError: null,
+  regenerationMessage: null,
   hasModifiedContent: false,
   cooldownEndsAt: null,
   cooldownTotal: 0,
@@ -142,25 +144,19 @@ const cooldownFrom = (
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/**
- * A rewritten bio merged over the one it rewrites, or undefined if it brings
- * nothing usable (#196 M16). The server fills in what a rewrite leaves out;
- * this is the page's own guard, built from the bio it has rather than a list
- * of text fields: only a non-empty string replaces a string. An object in
- * `about_text` turned the page into the 404 page.
- */
+/** Merge only usable text in the fields sent to the rewrite API. */
 const mergeBio = (prior: BioData, incoming: unknown): BioData | undefined => {
   if (!isPlainObject(incoming)) return undefined;
-  const accepted: Record<string, string> = {};
-  for (const [key, value] of Object.entries(prior)) {
+  const merged = { ...prior };
+  let usable = false;
+  for (const key of ["display_name", "tagline", "about_text", "location"] as const) {
     const next = incoming[key];
-    if (typeof value === "string" && typeof next === "string" && next.trim()) {
-      accepted[key] = next;
+    if (typeof prior[key] === "string" && typeof next === "string" && next.trim()) {
+      merged[key] = next;
+      usable = true;
     }
   }
-  return Object.keys(accepted).length
-    ? ({ ...prior, ...accepted } as BioData)
-    : undefined;
+  return usable ? merged : undefined;
 };
 
 // ===========================================
@@ -169,19 +165,32 @@ const mergeBio = (prior: BioData, incoming: unknown): BioData | undefined => {
 
 export const useContentStore = create<ContentStore>()(
   devtools((set, get) => {
+    const contentRequests = { bio: 0, timeline: 0, projects: 0, showcase: 0 };
+    let latestLimitsRequest = 0;
+    let postCooldownRevision = 0;
+
     /** One part's load again, after it failed: its own section shows the wait. */
     const reload = async <T,>(
       part: LoadedContent,
       load: () => Promise<T>,
       apply: (value: T) => Partial<ContentState>,
     ) => {
+      const request = ++contentRequests[part];
       set((state) => ({ loads: { ...state.loads, [part]: "loading" } }));
       try {
         const value = await load();
+        if (request !== contentRequests[part]) return;
         set((state) => ({ ...apply(value), loads: { ...state.loads, [part]: "ready" } }));
       } catch (error) {
+        if (request !== contentRequests[part]) return;
         set((state) => ({ loads: { ...state.loads, [part]: loadFailure(error) } }));
       }
+    };
+
+    const reloadShowcase = async () => {
+      const request = ++contentRequests.showcase;
+      const showcase = await loadShowcase();
+      if (request === contentRequests.showcase) set({ showcase });
     };
 
     return {
@@ -196,19 +205,27 @@ export const useContentStore = create<ContentStore>()(
        * Load all content from YAML files, each on its own (#190 M23): each
        * part shows as soon as its own file is in, and one that fails leaves
        * the others' sections up.
-       * Called once on app initialization, and by the home page's retry.
+       * Called on app initialization.
        */
-      loadContent: async () => {
+      loadContent: async ({ includeProjects = true } = {}) => {
         await Promise.all([
           // Stored for reset, too
-          reload("bio", loadBio, (bio) => ({ bio, originalBio: bio })),
+          get().reloadBio(),
           reload("timeline", loadTimeline, (timeline) => ({ timeline })),
-          reload("projects", loadProjects, (projects) => ({ projects })),
+          includeProjects ? get().reloadProjects() : undefined,
           // With the rest, not once the home page is up: a link to the contact
           // section waits for it (HomePage).
-          loadShowcase().then((showcase) => set({ showcase })),
+          reloadShowcase(),
         ]);
       },
+
+      reloadBio: () =>
+        reload("bio", loadBio, (bio) => ({
+          bio,
+          originalBio: bio,
+          hasModifiedContent: false,
+          regenerationMessage: null,
+        })),
 
       reloadTimeline: () => reload("timeline", loadTimeline, (timeline) => ({ timeline })),
 
@@ -231,7 +248,7 @@ export const useContentStore = create<ContentStore>()(
         // is no content to rewrite yet, and nothing else on the page says so.
         if (!state.bio) {
           set({
-            regenerationError:
+            regenerationMessage:
               "Still loading the page content. Give it a second and press again.",
           });
           return;
@@ -258,12 +275,13 @@ export const useContentStore = create<ContentStore>()(
         }
 
         const bio = state.bio;
+        const { display_name, tagline, about_text, location } = bio;
         const pressedAt = Date.now();
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), REGEN_TIMEOUT_MS);
 
         try {
-          set({ isRegenerating: true, regenerationError: null });
+          set({ isRegenerating: true, regenerationMessage: null });
 
           // One click is one request. Sending a request per section raced them
           // against each other through the server's per-IP cooldown, so the
@@ -281,7 +299,7 @@ export const useContentStore = create<ContentStore>()(
               // Only the section the page shows. The server meters every
               // section sent, so the unseen portfolio cost a second slot of
               // the visitor's daily cap, and the press waited for it (#190 M07).
-              sections: { about: bio },
+              sections: { about: { display_name, tagline, about_text, location } },
               use_fantasy: useFantasy,
             }),
           });
@@ -300,6 +318,10 @@ export const useContentStore = create<ContentStore>()(
                   pressedAt,
                 );
 
+          // A POST can confirm the same deadline (including no cooldown).
+          // It still supersedes GETs already in flight.
+          if (cooldown.cooldownEndsAt !== undefined) postCooldownRevision++;
+
           if (!result.success) {
             // The server's refusals are written for a visitor and are the only
             // ones they can act on -- a cooldown says how long to wait. The
@@ -309,7 +331,7 @@ export const useContentStore = create<ContentStore>()(
             // The daily cap keeps the button off until a reload.
             const dailyCap = result.limit === "daily";
             set({
-              regenerationError:
+              regenerationMessage:
                 // A deployment with no key, or with it off in site.yaml
                 // (#189 M21): say which button, not how the server is set up.
                 result.code === "regeneration_disabled"
@@ -324,45 +346,37 @@ export const useContentStore = create<ContentStore>()(
             return;
           }
 
-          // Apply what came back, but only where it still has the shape this UI
-          // renders. `??` alone accepted any non-nullish value, so an empty
-          // object, an empty array or a bare string replaced what the visitor
-          // was reading -- a blank section arriving from an HTTP 200 the server
-          // called a success, with no error raised anywhere to notice it by.
-          // Only `about` is sent, so only `about` is read: anything else in
-          // the reply isn't this press's. A press that applied nothing failed,
-          // whatever the reply says about itself: missing, refused by the
-          // validation above, or named in failed_sections, keep what was there
-          // and say so.
-          const about = mergeBio(bio, result.content?.about);
-          const failed = about === undefined;
+          const current = get();
+          if (current.bio !== bio) {
+            // The bio was replaced while the rewrite was in flight.
+            set({ isRegenerating: false, ...cooldown });
+            return;
+          }
 
-          // The flag claims "your content was modified", and the reset button
-          // offers to undo that. Reaching the success path is a different
-          // claim: the section can be refused by the validation above, in
-          // which case `about` is undefined, the `??` fallback below
-          // deliberately keeps what was already on screen, and nothing
-          // changed. Deriving the flag from what was applied rather
-          // than from where we arrived stops the UI offering to revert a
-          // modification that never happened.
-          //
-          // Sticky, because a previous regeneration that did apply is still
-          // modified content: one later all-refused attempt must not retract
-          // it and hide a reset the visitor can still legitimately use.
+          const about = mergeBio(bio, result.content?.about);
+          if (about && renderedBioChanged(bio, about)) {
+            const original = current.originalBio ?? bio;
+            set({
+              bio: about,
+              hasModifiedContent: renderedBioChanged(original, about),
+              isRegenerating: false,
+              ...cooldown,
+            });
+            return;
+          }
+
           set({
-            bio: about ?? bio,
-            hasModifiedContent: state.hasModifiedContent || Boolean(about),
             isRegenerating: false,
-            regenerationError: failed
-              ? "that one didn't come through. press it again."
-              : null,
+            regenerationMessage: about
+              ? "the rewrite left the bio unchanged."
+              : "that one didn't come through. press it again.",
             ...cooldown,
           });
         } catch (error) {
           const timedOut = controller.signal.aborted;
           if (!timedOut) console.error("Regeneration failed:", error);
           set({
-            regenerationError: timedOut
+            regenerationMessage: timedOut
               ? "this is taking too long. try again in a minute."
               : "failed to regenerate content. please try again.",
             isRegenerating: false,
@@ -376,15 +390,15 @@ export const useContentStore = create<ContentStore>()(
       },
 
       syncCooldown: async () => {
-        const before = get().cooldownEndsAt;
+        const request = ++latestLimitsRequest;
+        const postRevision = postCooldownRevision;
         set({ limitsRequested: true });
         try {
           const response = await fetch("/api/limits", {
             headers: { Accept: "application/json" },
           });
           const limits = await response.json();
-          // A press answered while this was in flight knows better.
-          if (get().cooldownEndsAt !== before) return;
+          if (request !== latestLimitsRequest || postRevision !== postCooldownRevision) return;
           set(cooldownFrom(limits.cooldown_remaining, limits.cooldown_total));
         } catch {
           // Nothing to read it from: the button keeps whatever it had.
@@ -417,7 +431,7 @@ export const useContentStore = create<ContentStore>()(
         set({
           bio: state.originalBio,
           hasModifiedContent: false,
-          regenerationError: null,
+          regenerationMessage: null,
         });
       },
     };
@@ -438,8 +452,8 @@ export const useProjects = () => useContentStore((state) => state.projects);
 /** A part's load: under way, in, or failed (#190 M23). */
 export const useLoad = (part: LoadedContent) =>
   useContentStore((state) => state.loads[part]);
-export const useRegenerationError = () =>
-  useContentStore((state) => state.regenerationError);
+export const useRegenerationMessage = () =>
+  useContentStore((state) => state.regenerationMessage);
 export const useTimeline = () => useContentStore((state) => state.timeline);
 /** The photo strip's images: null while showcase.yaml loads. */
 export const useShowcase = () => useContentStore((state) => state.showcase);

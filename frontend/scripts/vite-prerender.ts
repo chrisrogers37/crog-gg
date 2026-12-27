@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { Plugin } from "vite";
@@ -12,7 +13,7 @@ import {
 import { bioShape, showcaseShape, timelineShape } from "../src/config/contentSchema";
 import { createSeo } from "../src/seo/site";
 import { parseYaml } from "../src/utils/contentFile";
-import { readProjects } from "../src/utils/projectLoader";
+import { PROJECT_CATALOGUE_PATH, readProjects } from "../src/utils/projectLoader";
 import { siteConfig } from "./site-config";
 
 /**
@@ -22,8 +23,18 @@ import { siteConfig } from "./site-config";
 export function prerender(): Plugin[] {
   const loadSeo = () => createSeo(siteConfig());
   let contentDir = "";
-  const projects = () =>
-    readProjects((file) => fs.readFile(path.join(contentDir, "projects", file), "utf8"));
+  const readCatalogue = async () => {
+    const files = new Map<string, string>();
+    const projects = await readProjects(async (file) => {
+      const source = await fs.readFile(path.join(contentDir, "projects", file), "utf8");
+      files.set(file, source);
+      return source;
+    });
+    const catalogue = JSON.stringify(Object.fromEntries([...files.keys()].sort().map(
+      (file) => [file, files.get(file)],
+    )));
+    return { projects, catalogue };
+  };
   /**
    * The rest of the content the page holds to a shape (#190): a file that
    * doesn't fit fails the build, naming it, as a project file does, rather
@@ -46,11 +57,41 @@ export function prerender(): Plugin[] {
       name: "crog:prerender-dev",
       apply: "serve",
       configResolved: (config) => locate(config.publicDir),
+      configureServer(server) {
+        server.middlewares.use(async (req, res, next) => {
+          const pathname = new URL(req.url ?? "/", "http://dev").pathname;
+          if (pathname !== PROJECT_CATALOGUE_PATH || (req.method !== "GET" && req.method !== "HEAD")) {
+            next();
+            return;
+          }
+          try {
+            const { catalogue } = await readCatalogue();
+            res.setHeader("Content-Type", "application/json; charset=utf-8");
+            res.setHeader("Content-Length", Buffer.byteLength(catalogue));
+            res.end(req.method === "HEAD" ? undefined : catalogue);
+          } catch (error) {
+            // Vite's error middleware sends an overlay to the whole page.
+            // Let the projects section handle this request's failure instead.
+            const message = error instanceof Error ? error.message : String(error);
+            server.config.logger.error(message);
+            res.statusCode = 500;
+            res.setHeader("Content-Type", "text/plain; charset=utf-8");
+            res.end(req.method === "HEAD" ? undefined : message);
+          }
+        });
+      },
       async transformIndexHtml(html, ctx) {
         const url = new URL(ctx.originalUrl ?? ctx.path, "http://dev");
         const pathname = url.pathname.replace(/(.)\/$/, "$1");
         const seo = loadSeo();
-        return renderPage(seo, html, pageFor(seo, pathname, await projects()));
+        if (!/^\/projects\/[^/]+$/.test(pathname)) {
+          return renderPage(seo, html, pageFor(seo, pathname, []));
+        }
+
+        // A detail page can still render its loading error and retry when the
+        // catalogue is broken. The catalogue request itself reports the error.
+        const result = await readCatalogue().catch(() => null);
+        return renderPage(seo, html, pageFor(seo, pathname, result?.projects ?? []));
       },
     },
     {
@@ -68,7 +109,14 @@ export function prerender(): Plugin[] {
 
         await checkContent();
         const seo = loadSeo();
-        const pages = landingPages(seo, await projects());
+        const { projects, catalogue } = await readCatalogue();
+        const pages = landingPages(seo, projects);
+        this.emitFile({ type: "asset", fileName: PROJECT_CATALOGUE_PATH.slice(1), source: catalogue });
+        this.emitFile({
+          type: "asset",
+          fileName: `${PROJECT_CATALOGUE_PATH.slice(1)}.sha256.txt`,
+          source: createHash("sha256").update(catalogue).digest("hex") + "\n",
+        });
         for (const page of pages) {
           const source = renderPage(seo, template, page);
           if (page.path === "/") index.source = source;
