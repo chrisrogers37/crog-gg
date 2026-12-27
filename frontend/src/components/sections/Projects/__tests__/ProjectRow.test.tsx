@@ -56,6 +56,13 @@ describe("ProjectRow", () => {
     expect(screen.getByText("view project").closest('[aria-hidden="true"]')).not.toBeNull();
   });
 
+  it("draws a raccoon's face for the raccoon brand, its eyes in the brand's accent", () => {
+    const { container } = renderRow({ ...mockProject, brand: "raccoon" });
+    const mark = container.querySelector('.project-mark[aria-hidden="true"] svg');
+    expect(mark).toHaveAttribute("viewBox", "0 0 64 64");
+    expect(mark?.querySelectorAll('circle[fill="var(--project-accent)"]')).toHaveLength(2);
+  });
+
   it("falls back to a title initial when a project supplies no brand or icon", () => {
     renderRow({ ...mockProject, icon: undefined });
     expect(screen.getByText("T").closest('[aria-hidden="true"]')).not.toBeNull();
