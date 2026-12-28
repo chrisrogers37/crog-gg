@@ -10,6 +10,12 @@ Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepac
 - Empty rewrite sections and ambiguous Redis replies stop before model calls. A failed daily write reports a confirmed cooldown. Redis configuration requires a matching pair of settings.
 - Protected smoke checks require a verified deployment pin and validate all six health fields. Operators can configure a per-visitor hourly GitHub limit alongside the site budget.
 
+## 2026-12-16
+
+### Added
+
+- Under the home page's projects heading, a line reads "making things i actually use every day". Each of the home page's `sections` in `site.yaml` can take an optional `intro`, a line shown under its heading; `site.example` sets none.
+
 ## 2026-12-15
 
 ### Added

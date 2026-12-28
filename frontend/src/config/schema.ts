@@ -121,7 +121,15 @@ const siteShape = object({
   /** In display order, on every surface they show in. */
   socials: list(social),
   footer: object({ source_repo_url: optional(httpsUrl) }),
-  sections: list(object({ id: oneOf(SECTION_IDS), label: text }), { min: 1 }),
+  sections: list(
+    object({
+      id: oneOf(SECTION_IDS),
+      label: text,
+      /** A line under the heading; none if left out. */
+      intro: optional(text),
+    }),
+    { min: 1 },
+  ),
   hero: object({
     photos: list(sitePath, { min: 1 }),
     labels: object({ projects: text, contact: text }),
