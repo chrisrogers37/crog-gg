@@ -271,6 +271,43 @@ def test_the_worked_examples_are_gone(client, fake_openai):
 
 
 # ---------------------------------------------------------------------------
+# The world: fantasy, in every form, and still fantasy when the page being
+# rewritten already reads that way.
+# ---------------------------------------------------------------------------
+
+_FANTASY = "Whatever the form, set it in a world of fantasy"
+
+
+@pytest.mark.parametrize("form", _LORE_REGISTERS)
+def test_every_form_is_told_in_fantasy(client, fake_openai, notes_section, form):
+    """Each form, in every section of its press, is set in a fantasy world."""
+    with patch("api.index._LORE_REGISTERS", (form,)):
+        prompts = _press(client, fake_openai, {"about": {"bio": "hi"}, "notes": {"entries": []}})
+    assert len(prompts) == 2, f"expected one call per section, got {len(prompts)}"
+    for p in prompts:
+        assert f"TELL IT AS: {form}." in p["user"]
+        assert _FANTASY in p["user"], f"{form!r} reached the model with no world named"
+
+
+@pytest.mark.parametrize("use_fantasy", [True, None])
+def test_a_press_is_told_in_fantasy_with_or_without_the_flag(client, fake_openai, use_fantasy):
+    """Through the real sampler: the flag the button sends, and a press that lost it."""
+    assert _FANTASY in _press(client, fake_openai, use_fantasy=use_fantasy)[0]["user"]
+
+
+def test_a_page_that_already_reads_as_fantasy_stays_fantasy(client, fake_openai):
+    """From the second press on, the page a press rewrites is the last press's
+    fantasy. The form moves on from it; the world does not."""
+    name = CONFIG.name_variants[0]
+    saga = f"{name} the Stormbound, Warden of the Ninth Gate, rode out to tame the data-wyrms of the north."
+    user = _press(client, fake_openai, {"about": {"bio": saga}})[0]["user"]
+    assert "the data-wyrms of the north" in user, "the fantasy page never reached the prompt"
+    assert _FANTASY in user
+    assert "If it already reads as fantasy, it stays fantasy." in user
+    assert "not to return" not in user, "a page that reads as fantasy is still told to leave it"
+
+
+# ---------------------------------------------------------------------------
 # The measurement half. A prompt cannot guarantee either property, so the server
 # counts what came back -- see the helpers for why this is a warning and not a
 # rejection.

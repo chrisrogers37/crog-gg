@@ -44,6 +44,12 @@ Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepac
 
 - Returning from a project to the home page’s projects section restores the card the visitor opened. The section shows “all projects” only when more projects remain in the index.
 
+## 2026-12-09
+
+### Changed
+
+- SUMMON NEW LORE tells the About section as fantasy on every press, in whichever register the press picks (a tavern song, a bestiary entry, sworn testimony), where the model chose the world and a page that already read as high-fantasy epic was told to leave it.
+
 ## 2026-12-07
 
 ### Changed

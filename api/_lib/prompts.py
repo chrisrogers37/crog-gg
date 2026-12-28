@@ -187,10 +187,11 @@ _STANDING_CONSTRAINTS = (
 )
 
 # The wildness dial. The button is SUMMON NEW LORE and it is supposed to escalate,
-# but escalation was reaching for intensity inside one fixed register -- high
-# fantasy, every press -- and there is no second helping of epic to give.
+# but escalation was reaching for intensity inside one fixed form (the
+# high-fantasy epic, every press), and there is no second helping of epic to give.
 #
-# So vary the FORM rather than the volume. These are all lore and all unmistakably
+# So vary the FORM rather than the volume, and keep the world: every form is told
+# in fantasy (_variation_directive). These are all lore and all unmistakably
 # unlike each other, which is the axis that survives repetition: a stat block and a
 # sea shanty built from the same facts do not converge, where two epics do.
 #
@@ -226,14 +227,20 @@ def _variation_directive(register: str) -> str:
     it can only be said relative to the input, and the input is the one thing that
     genuinely differs between press one and press five. The loop that makes length
     compound is also the only record of where this text has already been.
+
+    Somewhere new is always somewhere in fantasy. A register sets the form, and
+    nothing in a ship's log or a heist says which world it is set in, so the world
+    is named here, on every press. A previous telling that already reads as
+    fantasy stays there: its form and particulars are what move, not its world.
     """
     return (
         "\n\nTELL IT AS: " + register + ".\n"
         "Commit to that form completely -- its vocabulary, its rhythm, its way of opening and "
         "closing. Which form it is should be obvious at a glance.\n"
+        "Whatever the form, set it in a world of fantasy: magic, myth and legend, never the "
+        "everyday world.\n"
         "What you were given is a previous telling, not the original. Do not settle back into "
         "it: do not reuse a metaphor, epithet, renaming or narrative structure already present in "
-        "it, and "
-        "if it already reads as high-fantasy epic, that is the one register not to return.\n"
-        "A faithful paraphrase is the failure to avoid. Same facts, different world.\n"
+        "it. If it already reads as fantasy, it stays fantasy.\n"
+        "A faithful paraphrase is the failure to avoid. Same facts, a different fantasy world.\n"
     )
