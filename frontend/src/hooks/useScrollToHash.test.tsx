@@ -99,6 +99,37 @@ describe("useScrollToHash", () => {
     expect(scrolled).toHaveBeenCalledTimes(away ? 0 : 1);
   });
 
+  it.each([
+    { type: "reload", y: 239, timing: "initial", jumps: 1 },
+    { type: "reload", y: 239, timing: "scroll", jumps: 1 },
+    { type: "reload", y: 239, timing: "queued", jumps: 1 },
+    { type: "reload", y: 239, timing: "wheel", jumps: 0 },
+    { type: "reload", y: 120, timing: "initial", jumps: 0 },
+    { type: "reload", y: 120, timing: "queued", jumps: 0 },
+    { type: "back_forward", y: 239, timing: "initial", jumps: 0 },
+    { type: "back_forward", y: 239, timing: "queued", jumps: 0 },
+  ])("distinguishes a short loading page on reload from a restored offset (%#)", ({
+    type, y, timing, jumps,
+  }) => {
+    at("#projects", "projects");
+    target.remove();
+    vi.stubGlobal("performance", {
+      now: performance.now.bind(performance),
+      getEntriesByType: () => [{ type, name: window.location.href }],
+    });
+    vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(812);
+    const height = vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(1051);
+    vi.stubGlobal("scrollY", timing === "initial" ? y : 0);
+    const finish = waitForPage();
+    if (timing === "wheel") window.dispatchEvent(new WheelEvent("wheel"));
+    if (timing === "scroll") moveTo(y);
+    else vi.stubGlobal("scrollY", y);
+    height.mockReturnValue(5000);
+    document.body.append(target);
+    finish();
+    expect(scrolled).toHaveBeenCalledTimes(jumps);
+  });
+
   it("leaves a browser-restored position alone and still offers page restoration", () => {
     at("#projects", "projects");
     vi.stubGlobal("scrollY", 240);

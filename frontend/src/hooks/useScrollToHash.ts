@@ -1,7 +1,23 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fragmentId } from "../utils/fragmentId";
 
 const scrollKeys = ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "];
+
+// On reload the browser can hit the bottom of the loading placeholder
+// before it has enough space to restore the previous scroll position.
+function reloadLimit(hash: string) {
+  if (!hash || document.getElementById(fragmentId(hash))) return;
+  const navigation = performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined;
+  if (navigation?.type !== "reload" || navigation.name.split("#")[0] !== window.location.href.split("#")[0]) {
+    return;
+  }
+  const root = document.documentElement;
+  return root.scrollHeight - root.clientHeight;
+}
+
+function atLimit(y: number, limit: number | undefined) {
+  return limit !== undefined && Math.abs(limit - y) <= 1;
+}
 
 // A link followed during loading can start a native smooth scroll. Keep its
 // final alignment while moving toward the section, even at the end of the page.
@@ -26,13 +42,20 @@ function movingToward(hash: string, previous: number, current: number) {
  */
 export function useScrollToHash(ready: boolean, restore?: () => boolean) {
   const done = useRef(false);
-  // A nonzero position on arrival may already have been restored by the browser.
-  const cancelled = useRef(window.scrollY > 1 ? window.location.hash : undefined);
+  // Sample before the first commit can replace the route's loading placeholder.
+  const [arrival] = useState(() => {
+    const { hash } = window.location;
+    return { hash, y: window.scrollY, limit: reloadLimit(hash) };
+  });
+  const restored = arrival.y > 1 && !atLimit(arrival.y, arrival.limit);
+  const cancelled = useRef(restored ? arrival.hash : undefined);
 
   useEffect(() => {
     if (ready || done.current) return;
-    let hash = window.location.hash;
-    let previous = window.scrollY;
+    let { hash, y: previous } = arrival;
+    // A queued scroll event can arrive after the section has replaced the
+    // loading page. Remember its limit while that page is still measurable.
+    let limit = reloadLimit(hash) ?? arrival.limit;
     let freshLink = false;
 
     // The URL can change before the browser delivers hashchange.
@@ -54,10 +77,16 @@ export function useScrollToHash(ready: boolean, restore?: () => boolean) {
       refresh();
       const current = window.scrollY;
       if (!hash || cancelled.current === hash || Math.abs(current - previous) <= 1) return;
-      if (!freshLink || !movingToward(hash, previous, current)) cancel();
+      const aligning = freshLink
+        ? movingToward(hash, previous, current)
+        : previous <= 1 && atLimit(current, limit);
+      if (!aligning) cancel();
       previous = current;
     };
-    const onResize = () => { previous = window.scrollY; };
+    const onResize = () => {
+      previous = window.scrollY;
+      limit = reloadLimit(hash);
+    };
 
     const controller = new AbortController();
     const options = { passive: true, signal: controller.signal };
@@ -72,7 +101,7 @@ export function useScrollToHash(ready: boolean, restore?: () => boolean) {
       // Readiness can beat a queued scroll event, including history restoration.
       onScroll();
     };
-  }, [ready]);
+  }, [ready, arrival]);
 
   useEffect(() => {
     if (!ready || done.current) return;
