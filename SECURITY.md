@@ -16,7 +16,7 @@ In scope:
 Especially useful:
 
 - Ways to spend the site's OpenAI budget beyond the per-visitor limits on `/api/regenerate`.
-- Ways to read private data through the GitHub proxy (`/api/v1/github/*`).
+- Ways to read private data through the GitHub proxy (`/api/v1/github/*`). Not the contribution calendar's daily counts (`/api/v1/github/contributions`): by design they are the ones the owner's public GitHub profile shows, private contributions included as counts only.
 - Anything that exposes secrets, tokens or environment variables.
 - Cross-site scripting, or ways around the Content-Security-Policy on crog.gg.
 

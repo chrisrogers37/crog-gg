@@ -1,0 +1,143 @@
+@reference "../../../index.css";
+
+/* The contribution calendar that opens the home page's projects section
+   (#369): GitHub's calendar for the last year, in the site's blue. A day is
+   shaded by its level (none, then GitHub's quartiles), not by GitHub's own
+   colour, so the theme picks the shades: more is darker in the light theme
+   and brighter in the dark one, as on GitHub. Nothing moves. */
+.contributions {
+  --contributions-0: theme(colors.slate.200);
+  --contributions-1: theme(colors.primary.200);
+  --contributions-2: theme(colors.primary.400);
+  --contributions-3: theme(colors.primary.600);
+  --contributions-4: theme(colors.primary.800);
+  margin: 0 0 2rem;
+}
+
+.dark .contributions {
+  --contributions-0: theme(colors.slate.800);
+  --contributions-1: theme(colors.primary.900);
+  --contributions-2: theme(colors.primary.700);
+  --contributions-3: theme(colors.primary.500);
+  --contributions-4: theme(colors.primary.300);
+}
+
+.contributions-total {
+  margin: 0 0 0.875rem;
+  font-size: 1.05rem;
+  color: var(--text-color-secondary);
+}
+
+.contributions-total strong {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-color);
+}
+
+/* A column per week, sharing the section's width: a square is a 53rd of it,
+   less the gaps, about the width of the cards' text at full size. */
+.contributions-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  column-gap: 3px;
+}
+
+/* The month's name, then the week's seven days, Sunday first. */
+.contributions-week {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 3px;
+  min-width: 0;
+}
+
+/* The same height over every column, named or not; a name runs on over the
+   next columns, as GitHub's do, since it is wider than a square. */
+.contributions-month {
+  height: 0.75rem;
+  margin-bottom: 3px;
+  font-size: 0.75rem;
+  line-height: 0.75rem;
+  white-space: nowrap;
+  color: var(--text-color-secondary);
+}
+
+/* The newest week has no column after it, so its name runs back over the
+   column before instead of past the calendar's edge. */
+.contributions-week:last-child .contributions-month {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.contributions-day,
+.contributions-blank {
+  aspect-ratio: 1;
+}
+
+.contributions [data-level="0"] {
+  background: var(--contributions-0);
+}
+
+.contributions [data-level="1"] {
+  background: var(--contributions-1);
+}
+
+.contributions [data-level="2"] {
+  background: var(--contributions-2);
+}
+
+.contributions [data-level="3"] {
+  background: var(--contributions-3);
+}
+
+.contributions [data-level="4"] {
+  background: var(--contributions-4);
+}
+
+.contributions-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1rem;
+  margin-top: 0.625rem;
+  font-size: 0.75rem;
+  color: var(--text-color-secondary);
+}
+
+.contributions-window {
+  display: none;
+  margin-right: auto;
+}
+
+.contributions-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.contributions-swatch {
+  width: 10px;
+  height: 10px;
+}
+
+.contributions-swatch:first-of-type {
+  margin-left: 0.375rem;
+}
+
+.contributions-swatch:last-of-type {
+  margin-right: 0.375rem;
+}
+
+/* A phone: the latest 18 weeks, with squares near the desktop's size, rather
+   than 53 weeks of 5 px squares or a grid that scrolls sideways inside a page
+   that scrolls down. The total still counts the year; the foot says what the
+   grid shows. */
+@media (max-width: 640px) {
+  .contributions-week:nth-last-child(n + 19) {
+    display: none;
+  }
+
+  .contributions-window {
+    display: inline;
+  }
+}
