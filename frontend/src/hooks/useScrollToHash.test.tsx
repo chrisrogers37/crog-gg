@@ -20,18 +20,93 @@ describe("useScrollToHash", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     target?.remove();
     window.history.replaceState(null, "", "/");
   });
 
-  it("scrolls to the section once the page is ready, not before", () => {
-    at("#contact", "contact");
-    const { rerender } = renderHook(({ ready }) => useScrollToHash(ready), {
+  function waitForPage(restore?: () => boolean) {
+    const { rerender } = renderHook(({ ready }) => useScrollToHash(ready, restore), {
       initialProps: { ready: false },
     });
+    return () => rerender({ ready: true });
+  }
+
+  function moveTo(y: number) {
+    vi.stubGlobal("scrollY", y);
+    window.dispatchEvent(new Event("scroll"));
+  }
+
+  function navigate(hash: string) {
+    window.history.replaceState(null, "", `/${hash}`);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  }
+
+  it("scrolls to the section once the page is ready, not before", () => {
+    at("#contact", "contact");
+    target.remove();
+    const finish = waitForPage();
     expect(scrolled).not.toHaveBeenCalled();
-    rerender({ ready: true });
+    document.body.append(target);
+    finish();
     expect(scrolled).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    () => window.dispatchEvent(new WheelEvent("wheel")),
+    () => window.dispatchEvent(new Event("touchmove")),
+    () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown" })),
+    () => moveTo(180),
+    // Position changed but the scroll event is still queued when content arrives.
+    () => vi.stubGlobal("scrollY", 180),
+  ])("drops a pending jump after scroll input or movement (%#)", (scroll) => {
+    at("#contact", "contact");
+    target.remove();
+    const finish = waitForPage();
+    scroll();
+    document.body.append(target);
+    finish();
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it("ignores resize, pixel jitter and keys that don't scroll", () => {
+    at("#contact", "contact");
+    const finish = waitForPage();
+    vi.stubGlobal("scrollY", 60);
+    window.dispatchEvent(new Event("resize"));
+    moveTo(61);
+    const prevented = new KeyboardEvent("keydown", { key: "End", cancelable: true });
+    prevented.preventDefault();
+    window.dispatchEvent(prevented);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+    finish();
+    expect(scrolled).toHaveBeenCalledOnce();
+  });
+
+  it.each([false, true])("honors a new link and native smooth scroll unless the visitor scrolls away (%s)", (away) => {
+    at("#music", "contact");
+    const finish = waitForPage();
+    window.dispatchEvent(new WheelEvent("wheel"));
+    navigate("#contact");
+    vi.spyOn(target, "getBoundingClientRect").mockImplementation(
+      () => ({ top: 600 - window.scrollY }) as DOMRect,
+    );
+    moveTo(100);
+    moveTo(400);
+    if (away) moveTo(200);
+    finish();
+    expect(scrolled).toHaveBeenCalledTimes(away ? 0 : 1);
+  });
+
+  it("leaves a browser-restored position alone and still offers page restoration", () => {
+    at("#projects", "projects");
+    vi.stubGlobal("scrollY", 240);
+    const restore = vi.fn(() => false);
+    const finish = waitForPage(restore);
+    finish();
+    expect(restore).toHaveBeenCalledOnce();
+    expect(scrolled).not.toHaveBeenCalled();
   });
 
   it("scrolls once per page: a part reloading later doesn't pull the visitor back", () => {
