@@ -210,4 +210,9 @@
   .page-hero {
     padding-top: 0.5rem;
   }
+
+  /* The contact section's links: a column of full-width buttons. */
+  .link-row--stack {
+    flex-direction: column;
+  }
 }

@@ -40,7 +40,7 @@ export function ContactCTA() {
       intro={site.contact.text}
       aboveHeading={<ImageShowcase />}
     >
-      <div className="link-row">
+      <div className="link-row link-row--stack">
         {contactLinks().map((link) => (
           <a
             key={link.key}

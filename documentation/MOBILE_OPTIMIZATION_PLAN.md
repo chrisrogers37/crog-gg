@@ -998,6 +998,8 @@ const maxFontSize = isMobile ? 24 : 36;
 
 ### 16. Optimize the Contact CTA Section
 
+> Done, on the current layout: at 768 px and under, each contact link is a full-width button, 44 px tall, on a line of its own. The section has no card and one list of links now, so the padding, heading and social-row rules below have nothing to apply to.
+
 **Problem:** The contact CTA social links row can overflow or become cramped on small screens.
 
 **Files to modify:**
