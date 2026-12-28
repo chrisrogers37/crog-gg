@@ -19,3 +19,15 @@
   border: 0;
   border-radius: 8px;
 }
+
+/* Spotify's compact player, without the track list, and a box that holds its
+   height. */
+@media (max-width: 768px) {
+  .spotify-embed {
+    min-height: 152px;
+  }
+
+  .spotify-embed iframe {
+    height: 152px;
+  }
+}
