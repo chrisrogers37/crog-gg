@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { githubService } from "../../../../services/githubService";
 import { GitHubReadme } from "../GitHubReadme";
@@ -27,8 +27,11 @@ it.each(["missing", "failed"] as const)("keeps the current README when the previ
   );
   rerender(<GitHubReadme owner="example" repoName="current" onMissing={onMissing} onChange={onChange} />);
   const current = await screen.findByText("read full README");
-  expect(onChange).toHaveBeenCalledExactlyOnceWith({
-    kind: "pending", disclosure: current.closest("details"), requestArticle: expect.any(Function),
+  // The summary can be visible before the effect reports the new disclosure.
+  await waitFor(() => {
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({
+      kind: "pending", disclosure: current.closest("details"), requestArticle: expect.any(Function),
+    });
   });
 
   await act(async () => {

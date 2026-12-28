@@ -99,6 +99,33 @@ describe("useScrollToHash", () => {
     expect(scrolled).toHaveBeenCalledTimes(away ? 0 : 1);
   });
 
+  it.each([
+    { type: "reload", y: 239, delayed: false, input: false, jumps: 1 },
+    { type: "reload", y: 239, delayed: true, input: false, jumps: 1 },
+    { type: "reload", y: 239, delayed: false, input: true, jumps: 0 },
+    { type: "reload", y: 120, delayed: false, input: false, jumps: 0 },
+    { type: "back_forward", y: 239, delayed: false, input: false, jumps: 0 },
+  ])("distinguishes a short loading page on reload from a restored offset (%#)", ({
+    type, y, delayed, input, jumps,
+  }) => {
+    at("#projects", "projects");
+    target.remove();
+    vi.stubGlobal("performance", {
+      now: performance.now.bind(performance),
+      getEntriesByType: () => [{ type, name: window.location.href }],
+    });
+    vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(812);
+    const height = vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(1051);
+    vi.stubGlobal("scrollY", delayed ? 0 : y);
+    const finish = waitForPage();
+    if (delayed) moveTo(y);
+    if (input) window.dispatchEvent(new WheelEvent("wheel"));
+    height.mockReturnValue(5000);
+    document.body.append(target);
+    finish();
+    expect(scrolled).toHaveBeenCalledTimes(jumps);
+  });
+
   it("leaves a browser-restored position alone and still offers page restoration", () => {
     at("#projects", "projects");
     vi.stubGlobal("scrollY", 240);
