@@ -100,13 +100,16 @@ describe("useScrollToHash", () => {
   });
 
   it.each([
-    { type: "reload", y: 239, delayed: false, input: false, jumps: 1 },
-    { type: "reload", y: 239, delayed: true, input: false, jumps: 1 },
-    { type: "reload", y: 239, delayed: false, input: true, jumps: 0 },
-    { type: "reload", y: 120, delayed: false, input: false, jumps: 0 },
-    { type: "back_forward", y: 239, delayed: false, input: false, jumps: 0 },
+    { type: "reload", y: 239, timing: "initial", jumps: 1 },
+    { type: "reload", y: 239, timing: "scroll", jumps: 1 },
+    { type: "reload", y: 239, timing: "queued", jumps: 1 },
+    { type: "reload", y: 239, timing: "wheel", jumps: 0 },
+    { type: "reload", y: 120, timing: "initial", jumps: 0 },
+    { type: "reload", y: 120, timing: "queued", jumps: 0 },
+    { type: "back_forward", y: 239, timing: "initial", jumps: 0 },
+    { type: "back_forward", y: 239, timing: "queued", jumps: 0 },
   ])("distinguishes a short loading page on reload from a restored offset (%#)", ({
-    type, y, delayed, input, jumps,
+    type, y, timing, jumps,
   }) => {
     at("#projects", "projects");
     target.remove();
@@ -116,10 +119,11 @@ describe("useScrollToHash", () => {
     });
     vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(812);
     const height = vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(1051);
-    vi.stubGlobal("scrollY", delayed ? 0 : y);
+    vi.stubGlobal("scrollY", timing === "initial" ? y : 0);
     const finish = waitForPage();
-    if (delayed) moveTo(y);
-    if (input) window.dispatchEvent(new WheelEvent("wheel"));
+    if (timing === "wheel") window.dispatchEvent(new WheelEvent("wheel"));
+    if (timing === "scroll") moveTo(y);
+    else vi.stubGlobal("scrollY", y);
     height.mockReturnValue(5000);
     document.body.append(target);
     finish();
