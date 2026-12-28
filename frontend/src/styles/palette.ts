@@ -113,7 +113,7 @@ export const groundskeeper = {
 
 /** Product references checked 2026-10-27; see CONTENT.md for source commits. */
 export const storydump = { paper: "#f4f1ea", ink: "#15130f", orange: "#ff5a1f", orangeDeep: "#9b3308" } as const;
-export const raccoon = { base: "#111417", ink: "#f4f6ef", lime: "#c9ed75", greenDeep: "#3c5a13" } as const;
+export const raccoon = { base: "#15101f", ink: "#f3effa", lilac: "#cba3ff", lilacDeep: "#6d469a" } as const;
 export const deadRedux = { page: "#0b0b0d", ink: "#eceae4", amber: "#e8b04b", amberDeep: "#815a12" } as const;
 
 /**
