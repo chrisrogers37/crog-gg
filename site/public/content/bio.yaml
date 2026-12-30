@@ -4,7 +4,10 @@ location: New York City, New York
 
 # Hero Identity
 tagline: |
-  building things that build things.
+  building things
+  that build things
+  that i sometimes use.
+
   data, agents, music.
 
 # About Text
@@ -14,12 +17,10 @@ tagline: |
 # wrapped line here would be a hard break mid-sentence -- keep each paragraph on
 # a single physical line however long it gets.
 about_text: |
-  hey, i'm chris. i live in NYC, used to make music, still mess around with audio engineering, and occasionally DJ around the city.
+  hey, i’m chris. i am from boston, live in nyc, and work in data, software, and AI.
 
-  i love exploring new places or sneaking away to a few old favorites (Maine, Costa Rica, Cape Cod).
+  when i close my work laptop, i like to open my other laptops. i’ve been building my own agent frameworks, and then using those to build apps i actually use (and you can too!).
 
-  i build software for a living. when i close my work laptop, i like to relax by opening my other laptop.
+  i also produce music under the name crog. i still mess around with audio engineering and occasionally DJ around the city.
 
-  cheers.
-
-regenerate_invitation: smash the SUMMON NEW LORE button to run up my OpenAI costs and have some fun.
+  every now and then i close all the laptops. i love to read and travel. i enjoy exploring somewhere new, or sneaking back to my happy places — Maine, Costa Rica, or Cape Cod.

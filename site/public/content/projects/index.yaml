@@ -2,14 +2,12 @@
 # here is shown nowhere, but it is still served, like everything in public/.
 # See documentation/CONTENT.md, and the add-project skill.
 
-# Shown first and largest, on the home page and /projects.
-featured: claudfather.yaml
-
 projects:
   - claudfather.yaml
-  - storydump.yaml
   - raccoon.yaml
-  - really-personal-finance.yaml
-  - dead-redux.yaml
-  - groundskeeper.yaml
+  - storydump.yaml
   - benzo.yaml
+  - really-personal-finance.yaml
+  - groundskeeper.yaml
+  - outpost.yaml
+  - dead-redux.yaml

@@ -50,9 +50,14 @@ describe("ImageShowcase", () => {
     expect(firstImage.length).toBeGreaterThan(0);
   });
 
-  it("does not render when fewer than 3 images", () => {
-    const twoImages = mockImages.slice(0, 2);
-    const { container } = render(<ImageShowcase images={twoImages} />);
+  it("shows a pair without a redundant keyboard stop", () => {
+    render(<ImageShowcase images={mockImages.slice(0, 2)} />);
+    expect(screen.getAllByRole("img")).toHaveLength(2);
+    expect(screen.getByRole("group")).not.toHaveAttribute("tabindex");
+  });
+
+  it("does not render a lone image", () => {
+    const { container } = render(<ImageShowcase images={mockImages.slice(0, 1)} />);
     expect(container.innerHTML).toBe("");
   });
 

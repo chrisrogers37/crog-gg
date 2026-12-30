@@ -86,19 +86,10 @@
   border-color: theme("colors.accent.500");
 }
 
-/* Timeline Card */
-/* On the site's .card (index.css). */
 .timeline-card {
-  max-width: 100%;
-  padding: 1rem 1.25rem;
-  transition: border-color 0.2s;
+  min-width: 0;
+  max-width: 40rem;
   flex: 1;
-}
-
-@media (hover: hover) {
-  .timeline-card:hover {
-    border-color: var(--primary-color);
-  }
 }
 
 .timeline-card-header {
@@ -112,7 +103,7 @@
 }
 
 .timeline-title {
-  font-size: 1rem;
+  font-size: 1.125rem;
   font-weight: 600;
   color: var(--text-color);
   margin: 0.25rem 0 0.15rem;
@@ -126,22 +117,16 @@
   gap: 0.35rem;
 }
 
-.timeline-org-logo {
-  border-radius: 8px;
-  flex-shrink: 0;
-}
-
 /* Some marks are dark on transparent and others come on a white square, so in
    dark mode every logo sits on the same light chip and all of them read. Only
    images: an entry with no logo keeps an empty placeholder, which stays clear. */
-.dark img.timeline-dot-logo,
-.dark img.timeline-org-logo {
+.dark img.timeline-dot-logo {
   background-color: var(--logo-chip);
   padding: 2px;
 }
 
 .timeline-one-liner {
-  font-size: 0.9rem;
+  font-size: 1rem;
   color: var(--text-color-secondary);
   margin: 0;
   line-height: 1.5;
@@ -209,13 +194,6 @@
   }
 
   .timeline-card {
-    min-width: 0;
-    padding: 0.75rem;
     overflow-wrap: anywhere;
-  }
-
-  /* The marker already shows this logo. Hide the inline placeholder too. */
-  .timeline-org-logo {
-    display: none !important;
   }
 }

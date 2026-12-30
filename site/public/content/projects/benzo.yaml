@@ -1,6 +1,9 @@
 # Benzo - sleep controls for your Mac
 id: benzo
 title: Benzo
+blurb: "see what’s keeping your Mac awake and that fan running when it’s all wired in. put it to sleep immediately or on a timer from the menu bar"
+home_order: 2
+mark: /logos/benzo.svg
 description: |
   sleep controls for a Mac that won’t call it a night. check settings and
   reported blockers from one little pill in the menu bar.

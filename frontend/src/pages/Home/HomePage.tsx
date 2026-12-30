@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import site from "virtual:site-config";
 import type { SectionId } from "../../config/schema";
@@ -15,6 +15,7 @@ import {
 } from "../../store";
 import { SEO } from "../../components/SEO";
 import { HOME_META } from "../../seo";
+import { LinkedText } from "../../components/common/LinkedText";
 import { AboutText } from "../../components/AboutText";
 import { ActionButtons } from "../../components/ActionButtons";
 import { ErrorBoundary } from "../../components/common/ErrorBoundary";
@@ -52,7 +53,7 @@ function AboutSection({ text, invitation }: { text: string; invitation?: string 
     useRegeneration();
   return (
     <>
-      <AboutText text={text} />
+      <AboutText text={text} original={!hasModifiedContent} />
       {regenerateOn && (
         <>
           {invitation && <p className="regeneration-invitation">{invitation}</p>}
@@ -90,11 +91,8 @@ export function HomePage() {
 }
 
 function HomeContent() {
-  // One of the hero photos, picked once per visit.
-  const profilePhoto = useMemo(() => {
-    const { photos } = site.hero;
-    return photos[Math.floor(Math.random() * photos.length)];
-  }, []);
+  const [photo, setPhoto] = useState(0);
+  const profilePhoto = site.hero.photos[photo];
 
   // The page waits on bio.yaml alone; the journey waits on timeline.yaml, and
   // says so in its own section when it fails (#190 M23).
@@ -172,27 +170,38 @@ function HomeContent() {
   return (
     <div className="page home-page" onClickCapture={captureProjectReturn}>
       <section className="page-hero home-hero" aria-labelledby="home-heading">
-        {/* src goes last: attributes are set in order, and Safari starts
-            fetching src the moment it is set, before srcset can choose. */}
-        <img
-          alt={`${bio.display_name}'s profile photo`}
-          className="home-photo"
-          width={240}
-          height={240}
-          loading="eager"
-          // .home-photo's widths, per breakpoint (HomePage.css).
-          sizes="(max-width: 768px) 140px, 220px"
-          srcSet={photoSrcSet(profilePhoto)}
-          src={photoSrc(profilePhoto)}
-        />
+        <button
+          type="button"
+          className="home-portrait"
+          aria-label={`Next photo of ${bio.display_name}`}
+          disabled={site.hero.photos.length < 2}
+          onClick={() => setPhoto((current) => (current + 1) % site.hero.photos.length)}
+        >
+          <img
+            alt={`${bio.display_name}'s profile photo`}
+            className="home-photo"
+            width={240}
+            height={240}
+            loading="eager"
+            sizes="(max-width: 619px) 140px, (max-width: 1040px) 21vw, 220px"
+            srcSet={photoSrcSet(profilePhoto)}
+            src={photoSrc(profilePhoto)}
+          />
+        </button>
         <div>
           {headline ? (
             <>
-              <p className="page-eyebrow">{bio.display_name}</p>
+              {bio.display_name !== site.owner.name && (
+                <p className="page-eyebrow">{bio.display_name}</p>
+              )}
               <h1 id="home-heading" className="page-headline">
                 {headline}
               </h1>
-              {subheading && <p className="page-sub">{subheading}</p>}
+              {subheading && (
+                <p className="page-sub">
+                  <LinkedText text={subheading} links={site.hero.tagline_links} />
+                </p>
+              )}
             </>
           ) : (
             <h1 id="home-heading" className="page-headline">
@@ -228,7 +237,6 @@ function HomeSkeleton() {
       <div className="page-hero home-hero" aria-hidden="true">
         <div className="home-photo home-photo--loading" />
         <div>
-          <div className="page-skeleton page-skeleton--eyebrow" />
           <div className="page-skeleton page-skeleton--headline" />
           <div className="page-skeleton" />
         </div>

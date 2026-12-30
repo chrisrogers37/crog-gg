@@ -13,6 +13,8 @@ import "./Navigation.css";
  */
 export function Navigation() {
   const location = useLocation();
+  const music = site.sections.find(({ id }) => id === "music");
+  const contactHere = location.pathname === "/" || location.pathname === "/projects";
   const toggleMobileMenu = useUIStore((state) => state.toggleMobileMenu);
   const isMobileMenuOpen = useUIStore((state) => state.isMobileMenuOpen);
 
@@ -39,6 +41,22 @@ export function Navigation() {
               </Link>
             </li>
           ))}
+          {music && (
+            <li>
+              {location.pathname === "/" ? (
+                <a className="nav-link" href="#music">{music.label}</a>
+              ) : (
+                <Link className="nav-link" to="/#music">{music.label}</Link>
+              )}
+            </li>
+          )}
+          <li>
+            {contactHere ? (
+              <a className="nav-link" href="#contact">{site.hero.labels.contact}</a>
+            ) : (
+              <Link className="nav-link" to="/#contact">{site.hero.labels.contact}</Link>
+            )}
+          </li>
         </ul>
         <ThemeToggle />
 

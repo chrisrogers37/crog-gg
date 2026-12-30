@@ -1,3 +1,5 @@
+import site from "virtual:site-config";
+import { LinkedText } from "./common/LinkedText";
 import { AnimatePresence, motion } from "framer-motion";
 import { aboutParagraphs } from "../content/bioPresentation";
 import { useMotionPreference } from "../hooks/useMotionPreference";
@@ -7,7 +9,7 @@ import { useMotionPreference } from "../hooks/useMotionPreference";
  * new text (SUMMON's rewrite, or putting it back) fades in where the last one
  * faded out.
  */
-export function AboutText({ text }: { text: string }) {
+export function AboutText({ text, original = true }: { text: string; original?: boolean }) {
   const reduceMotion = useMotionPreference();
   const paragraphs = aboutParagraphs(text);
   return (
@@ -21,7 +23,9 @@ export function AboutText({ text }: { text: string }) {
         transition={{ duration: reduceMotion ? 0 : 0.25 }}
       >
         {paragraphs.map((paragraph, index) => (
-          <p key={index}>{paragraph}</p>
+          <p key={index}>
+            <LinkedText text={paragraph} links={original ? site.hero.about_links : undefined} />
+          </p>
         ))}
       </motion.div>
     </AnimatePresence>

@@ -1,0 +1,46 @@
+#contact .page-lead {
+  white-space: pre-line;
+  margin-bottom: 0.75rem;
+  color: var(--text-color);
+}
+
+#contact .link-row { gap: 0 1.25rem; }
+#contact .link-row a, .contact-address button {
+  display: inline-flex;
+  min-height: 48px;
+  min-width: 48px;
+  align-items: center;
+  color: var(--text-color);
+  font-weight: 500;
+}
+
+.contact-address {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+#contact .contact-address a {
+  color: var(--primary-color);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  max-width: calc(100% - 48px);
+}
+
+.contact-address button {
+  justify-content: center;
+  width: 48px;
+  cursor: pointer;
+}
+
+.contact-address [role="status"] { font-size: 0.875rem; color: var(--text-color-secondary); }
+#contact .link-row a:hover, #contact button:hover { color: var(--primary-color); }
+.projects-page #contact { padding-top: 2.5rem; border-top: 1px solid var(--border-color); }
+
+@media (max-width: 389px) {
+  #contact .contact-address a { font-size: 0.9rem; }
+  #contact .link-row { gap: 0 0.875rem; font-size: 0.94rem; }
+}

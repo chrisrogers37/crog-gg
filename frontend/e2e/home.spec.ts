@@ -341,3 +341,23 @@ test.describe("One file that won't load (#190 M23)", () => {
     await expect(journey.getByRole("button", { name: /retry/i })).toBeVisible();
   });
 });
+
+test("the listening list uses the authored links and loads the player on demand", async ({ page }) => {
+  const tracks = site.music.tracks ?? [];
+  test.skip(!tracks.length || !SECTIONS.some(({ id }) => id === "music"), "no curated music list");
+  await page.goto("/");
+  const links = page.locator("#music .music-tracks a");
+  await expect(links).toHaveCount(tracks.length);
+  for (const [index, track] of tracks.entries()) {
+    await expect(links.nth(index)).toHaveAttribute("href", track.url);
+    await expect(links.nth(index)).toContainText(track.title);
+  }
+  if (site.music.embed) {
+    const frame = page.locator("#music iframe");
+    const disclosure = page.locator("#music summary");
+    await disclosure.scrollIntoViewIfNeeded();
+    await expect(frame).toHaveCount(0);
+    await disclosure.click();
+    await expect(frame).toHaveAttribute("src", site.music.embed);
+  }
+});

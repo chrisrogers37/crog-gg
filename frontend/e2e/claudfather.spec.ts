@@ -81,15 +81,14 @@ for (const anchor of ["quickstart", "updates", "roadmap", "claudlobby"]) {
   });
 }
 
-test("the featured card opens the ecosystem and updates its share image", async ({
+test("the project listing opens the ecosystem and updates its share image", async ({
   page,
 }) => {
   await page.goto("/projects");
-  const featured = page.locator("article.project-featured");
-  await expect(featured.locator('a[href^="https://github.com"]')).toHaveCount(
-    0,
-  );
-  await featured.locator(`a[href="${PAGE}"]`).click();
+  const listing = page.locator(".project-featured, .project-row").filter({ has: page.locator(`a[href="${PAGE}"]`) });
+  await expect(listing).toHaveCount(1);
+  await expect(listing.locator('a[href^="https://github.com"]')).toHaveCount(0);
+  await listing.locator(`a[href="${PAGE}"]`).click();
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
     "content",
     `${site.site.url}${cardOf(PAGE).path}`,

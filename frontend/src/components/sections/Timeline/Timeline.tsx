@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from "react";
-import { motion } from "framer-motion";
-import { useMotionPreference } from "../../../hooks/useMotionPreference";
 import { TimelineData, TimelineEntry } from "../../../types/Timeline";
 import { parseDateToNumber } from "../../../utils/dateUtils";
+import { LinkedText } from "../../common/LinkedText";
 import { LogoImage } from "../../common/LogoImage";
 import { SkillBubbles } from "./SkillBubbles";
 import "./Timeline.css";
@@ -12,7 +11,6 @@ type TimelineProps = {
 };
 
 export function Timeline({ data }: TimelineProps) {
-  const reduceMotion = useMotionPreference();
   const [visibleIndex, setVisibleIndex] = useState(0);
   const entryRefs = useRef<(HTMLDivElement | null)[]>([]);
 
@@ -114,7 +112,7 @@ export function Timeline({ data }: TimelineProps) {
           <div className="timeline-line" />
 
           {sortedEntries.map((entry, index) => (
-            <motion.div
+            <div
               // Two roles at one place can start the same month (#190 M22).
               key={`${entry.organization}-${entry.start_date}-${entry.title}`}
               ref={(el) => {
@@ -124,10 +122,6 @@ export function Timeline({ data }: TimelineProps) {
               className={`timeline-entry timeline-entry-${entry.type} ${
                 index % 2 === 0 ? "timeline-left" : "timeline-right"
               }`}
-              initial={reduceMotion ? false : { opacity: 0, y: 30 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "-50px" }}
-              transition={{ duration: reduceMotion ? 0 : 0.4, delay: reduceMotion ? 0 : index * 0.1 }}
             >
               <div className="timeline-dot">
                 <LogoImage
@@ -142,23 +136,19 @@ export function Timeline({ data }: TimelineProps) {
                   }
                 />
               </div>
-              <div className="card timeline-card">
+              <div className="timeline-card">
                 <div className="timeline-card-header">
                   <span className="timeline-period">{formatPeriod(entry)}</span>
                   <h3 className="timeline-title">{entry.title}</h3>
                   <span className="timeline-org">
-                    <LogoImage
-                      domain={entry.domain}
-                      alt=""
-                      size={18}
-                      className="timeline-org-logo"
-                    />
                     {entry.organization}
                   </span>
                 </div>
-                <p className="timeline-one-liner">{entry.one_liner}</p>
+                <p className="timeline-one-liner">
+                  <LinkedText text={entry.one_liner} links={entry.link && [entry.link]} />
+                </p>
               </div>
-            </motion.div>
+            </div>
           ))}
         </div>
 

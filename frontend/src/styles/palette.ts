@@ -122,3 +122,5 @@ export const deadRedux = { page: "#0b0b0d", ink: "#eceae4", amber: "#e8b04b", am
  * something that needs you, here only the mark's dollar sign.
  */
 export const reallyPersonalFinance = { paper: "#ecebe6", ink: "#171715", inkDark: "#eeede7", signal: "#f25c1f" } as const;
+
+export const music = { vinyl: "#902534" } as const;

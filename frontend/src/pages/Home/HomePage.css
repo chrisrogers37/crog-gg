@@ -1,22 +1,74 @@
 /* The home page: the site's page (styles/page.css), with a photo in the hero
    and the About text set for reading. */
 
+.home-page {
+  --page-gap: 3.625rem;
+  padding-top: 2.8rem;
+}
+
 .home-hero {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(140px, 21%) minmax(0, 1fr);
   align-items: center;
   gap: 2.5rem;
-  max-width: 920px;
+  max-width: none;
+  padding-top: 0;
+  margin-bottom: 1.25rem;
+}
+
+.home-hero .page-headline {
+  font-size: clamp(2rem, 5.9vw, 3.75rem);
+  white-space: pre-line;
+}
+
+.home-hero .page-sub a {
+  color: var(--text-color);
+  font-weight: 400;
+  text-decoration: underline;
+  text-decoration-color: var(--border-color);
+  text-underline-offset: 0.22em;
+}
+
+.home-hero .page-sub a:hover {
+  color: var(--primary-color);
+  text-decoration-color: currentColor;
+}
+
+.home-portrait {
+  display: block;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.home-portrait:disabled { cursor: default; }
+.home-portrait:enabled:hover {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
 }
 
 .home-photo {
-  width: 220px;
-  height: 220px;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
   border-radius: 50%;
   border: 1px solid var(--border-color);
   object-fit: cover;
-  /* Faces sit high in the photos. */
   object-position: top;
+}
+
+.home-page :is(#projects, #music) {
+  width: 100%;
+  max-width: 680px;
+}
+
+.home-page :is(#music, #journey) {
+  border-top: 1px solid var(--border-color);
+  padding-top: 3rem;
+}
+
+.home-page :is(.about-text, .music-notes, .timeline-one-liner) a {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 
 .about-text,
@@ -56,14 +108,25 @@
   animation: pulse 2s infinite;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 859px) {
+  .home-page {
+    --page-gap: 3rem;
+    padding-top: 1.75rem;
+  }
+  .home-hero { margin-bottom: 0.375rem; }
+}
+
+@media (max-width: 619px) {
+  .home-page { padding-top: 0.5625rem; }
   .home-hero {
     grid-template-columns: minmax(0, 1fr);
     gap: 1.5rem;
   }
+  .home-hero .page-headline { font-size: clamp(1.77rem, 9.41vw, 3.65rem); }
+  .home-portrait, .home-photo--loading { width: 140px; }
+}
 
-  .home-photo {
-    width: 140px;
-    height: 140px;
-  }
+@media (max-width: 359px) {
+  .home-hero .btn { padding-inline: 0.875rem; }
+  .home-hero .page-headline { font-size: 9.15vw; }
 }

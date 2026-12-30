@@ -145,7 +145,7 @@ describe("Timeline", () => {
     const citadelLogos = container.querySelectorAll(
       `img[src="${logoUrl("citadel.com")}"]`,
     );
-    expect(citadelLogos).toHaveLength(2); // dot + card header
+    expect(citadelLogos).toHaveLength(1); // One marker per entry.
     citadelLogos.forEach((img) => expect(img).toHaveAttribute("alt", ""));
   });
 

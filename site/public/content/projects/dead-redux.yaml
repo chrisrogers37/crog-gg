@@ -1,6 +1,8 @@
 # Dead Redux - Daily Grateful Dead Shows
 id: dead-redux
 title: Dead Redux
+blurb: "a different Grateful Dead show every day. explore a 3D island or recreated venues like Red Rocks."
+mark: /logos/dead-redux.svg
 description: a different Grateful Dead show every day. press play and settle in.
 url: https://dead-redux.vercel.app
 brand: dead-redux

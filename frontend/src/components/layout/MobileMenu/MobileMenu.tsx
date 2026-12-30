@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { useUIStore, useIsMobileMenuOpen } from "../../../store";
 import { useModalDialog } from "../../../hooks/useModalDialog";
 import { ThemeToggle } from "../../common/ThemeToggle";
@@ -14,6 +14,7 @@ const CONNECT_LINKS = socialsIn(site, "menu");
 type MobileMenuProps = Partial<SectionMenu>;
 
 export function MobileMenu({ sections }: MobileMenuProps) {
+  const { pathname } = useLocation();
   const isOpen = useIsMobileMenuOpen();
   const closeMobileMenu = useUIStore((state) => state.closeMobileMenu);
   const dialogRef = useModalDialog(isOpen);
@@ -68,6 +69,19 @@ export function MobileMenu({ sections }: MobileMenuProps) {
               </Link>
             ))}
           </div>
+
+          {pathname === "/projects" && (
+            <div className="mobile-menu-section">
+              {site.sections.filter(({ id }) => id === "music" || id === "journey").map(({ id, label }) => (
+                <Link key={id} to={`/#${id}`} className="mobile-menu-link" onClick={handleLinkClick}>
+                  {label}
+                </Link>
+              ))}
+              <a href="#contact" className="mobile-menu-link" onClick={handleLinkClick}>
+                {site.hero.labels.contact}
+              </a>
+            </div>
+          )}
 
           {/* Section links, from the page being viewed (see sectionMenu.ts).
               A group its label names: "about" and "projects" are pages too. */}

@@ -12,6 +12,7 @@ import {
   httpsUrl,
   list,
   matching,
+  namedLink,
   object,
   oneOf,
   optional,
@@ -62,6 +63,7 @@ export type FeatureMode = (typeof FEATURE_MODES)[number];
 
 /** The home page's sections; each id is a component, so the list is fixed. */
 export const SECTION_IDS = ["about", "journey", "projects", "music"] as const;
+const sectionLinks = list(object({ label: text, section: oneOf(SECTION_IDS) }));
 export type SectionId = (typeof SECTION_IDS)[number];
 
 const social = object({
@@ -115,7 +117,10 @@ const siteShape = object({
   }),
   /** Owner-written copy for the project index and the 404 page. */
   page_copy: object({
-    projects: object({ eyebrow: text, heading: text, github_link: text }),
+    projects: object({
+      eyebrow: text, heading: text, github_link: text,
+      subtitle: optional(text), archive: optional(namedLink),
+    }),
     not_found: object({ heading: text, text, home_link: text }),
   }),
   /** In display order, on every surface they show in. */
@@ -124,6 +129,8 @@ const siteShape = object({
   sections: list(object({ id: oneOf(SECTION_IDS), label: text }), { min: 1 }),
   hero: object({
     photos: list(sitePath, { min: 1 }),
+    tagline_links: optional(sectionLinks),
+    about_links: optional(sectionLinks),
     labels: object({ projects: text, contact: text }),
   }),
   regenerate: object({
@@ -143,6 +150,10 @@ const siteShape = object({
     /** "{artist}" marks where the artist's name goes. */
     intro: text,
     artist: text,
+    notes: optional(list(object({ text, link: optional(namedLink) }), { min: 1 })),
+    tracks: optional(list(object({
+      title: text, credit: optional(text), duration: text, url: httpsUrl,
+    }), { min: 1 })),
     embed: optional(httpsUrl),
     /** The player's name to a screen reader. */
     embed_title: optional(text),

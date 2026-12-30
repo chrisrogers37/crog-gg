@@ -8,7 +8,7 @@
   --primary-color: theme(colors.primary.600);
   --background-color: theme(colors.slate.50);
   --text-color: theme(colors.slate.800);
-  --text-color-secondary: theme(colors.slate.500);
+  --text-color-secondary: theme(colors.slate.600);
   --card-background: theme(colors.white);
   --border-color: theme(colors.slate.200);
   /* SUMMON's filled button (ActionButtons.css), under white text in both

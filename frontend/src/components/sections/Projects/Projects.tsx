@@ -12,7 +12,7 @@ type ProjectRowsProps = {
   headingLevel?: 2 | 3;
 };
 
-/** The projects after the featured one, as a list of compact cards. */
+/** A single ordered list of project links. */
 export function ProjectRows({ projects, headingLevel }: ProjectRowsProps) {
   return (
     // role="list": Safari drops list semantics under list-style: none.
@@ -55,7 +55,7 @@ export function ProjectSkeleton({ count }: { count: number }) {
       </div>
       <ul className="project-rows" aria-hidden="true">
         {Array.from({ length: count }).map((_, i) => (
-          <li key={i} className="card project-row skeleton-row">
+          <li key={i} className="project-row skeleton-row">
             <span className="project-mark skeleton-mark" />
             <div className="project-row-body">
               <div className="project-row-head">
@@ -87,7 +87,7 @@ type ProjectListProps = {
 
 /**
  * The projects index.yaml lists: the featured one first and larger, then the
- * others as compact cards, in the index's order. A failure or an empty list says so
+ * others in index order. Home picks override the default limit. An empty list says so
  * in its place, and the rest of the page stays up (#190 M23).
  */
 export function ProjectList({ limit, headingLevel = 3, compact = false }: ProjectListProps) {
@@ -97,14 +97,20 @@ export function ProjectList({ limit, headingLevel = 3, compact = false }: Projec
 
   if (projects.length > 0) {
     const { featured, others } = splitFeatured(projects);
-    const shown = limit === undefined ? others : others.slice(0, limit);
+    const picks = compact
+      ? others.filter((project) => project.home_order)
+          .sort((a, b) => a.home_order! - b.home_order!)
+      : [];
+    const shown = picks.length ? picks : others.slice(0, limit);
     return (
       <>
         {featured && <FeaturedProject project={featured} headingLevel={headingLevel} />}
         {shown.length > 0 && <ProjectRows projects={shown} headingLevel={headingLevel} />}
         {shown.length < others.length && (
           <p className="page-links">
-            <Link to="/projects">all projects</Link>
+            <Link to="/projects">
+              {picks.length ? `all ${projects.length} projects` : "all projects"} <span aria-hidden="true">→</span>
+            </Link>
           </p>
         )}
       </>

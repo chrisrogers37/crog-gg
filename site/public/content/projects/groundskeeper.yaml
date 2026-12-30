@@ -1,6 +1,7 @@
 # Groundskeeper - care for your agent environment
 id: groundskeeper
 title: Groundskeeper
+blurb: "open-source skills for managing your AI agents across machines, browsers, apps, and accounts"
 description: |
   keep your agents’ work within reach. open-source skills for accounts,
   sessions, connections and hosts.

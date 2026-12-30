@@ -61,6 +61,16 @@ describe("ProjectRow", () => {
     expect(screen.getByText("T").closest('[aria-hidden="true"]')).not.toBeNull();
   });
 
+  it("shows the short blurb and decorative mark without repeating detail metadata", () => {
+    const { container } = renderRow({
+      ...mockProject, status: "experimental", blurb: "a short introduction", mark: "/logos/mark.svg",
+    });
+    expect(screen.getByText("a short introduction")).toBeInTheDocument();
+    expect(screen.queryByText(mockProject.description)).toBeNull();
+    expect(container.querySelector(".project-row-tech, .project-row-status")).toBeNull();
+    expect(container.querySelector('.project-mark img[alt=""]')).toHaveAttribute("src", "/logos/mark.svg");
+  });
+
   it("gives the whole description", () => {
     renderRow(mockProject);
     expect(screen.getByText("A test project description")).toBeInTheDocument();
