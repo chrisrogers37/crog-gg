@@ -47,13 +47,14 @@ const HOME_PROJECTS = 6;
  * (#189 M21). Its own component, so a press re-renders this section alone.
  */
 function AboutSection({ text, invitation }: { text: string; invitation?: string }) {
+  const originalText = useContentStore((state) => state.originalBio?.about_text);
   const regenerateOn = useRegenerateOn();
   const regenerationMessage = useRegenerationMessage();
   const { regenerate, reset, isRegenerating, hasModifiedContent } =
     useRegeneration();
   return (
     <>
-      <AboutText text={text} original={!hasModifiedContent} />
+      <AboutText text={text} original={text === originalText} />
       {regenerateOn && (
         <>
           {invitation && <p className="regeneration-invitation">{invitation}</p>}

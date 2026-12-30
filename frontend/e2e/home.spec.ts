@@ -309,10 +309,16 @@ test("a contact-only rewrite can be undone or restored by another rewrite", asyn
   const reset = page.locator("#about .reset-btn");
   const about = page.locator("#about .about-text");
   const originalParagraphs = bio.about_text.trim().split(/\n\s*\n/);
+  const checkOriginalAbout = async () => {
+    await expect(about.locator("p")).toHaveText(originalParagraphs);
+    for (const { label, section } of site.hero.about_links ?? []) {
+      await expect(about.getByRole("link", { name: label, exact: true })).toHaveAttribute("href", `#${section}`);
+    }
+  };
 
   await summon.click();
   await expect(location).toHaveText(rewrittenLocation);
-  await expect(about.locator("p")).toHaveText(originalParagraphs);
+  await checkOriginalAbout();
   await reset.click();
   await expect(location).toHaveText(bio.location!);
 
@@ -320,7 +326,7 @@ test("a contact-only rewrite can be undone or restored by another rewrite", asyn
   await expect(about).toHaveText(rewrittenAbout);
   await expect(location).toHaveText(rewrittenLocation);
   await summon.click();
-  await expect(about.locator("p")).toHaveText(originalParagraphs);
+  await checkOriginalAbout();
   await expect(location).toHaveText(rewrittenLocation);
   await expect(reset).toBeVisible();
 
