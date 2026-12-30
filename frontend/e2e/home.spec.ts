@@ -309,10 +309,16 @@ test("a contact-only rewrite can be undone or restored by another rewrite", asyn
   const reset = page.locator("#about .reset-btn");
   const about = page.locator("#about .about-text");
   const originalParagraphs = bio.about_text.trim().split(/\n\s*\n/);
+  const checkOriginalAbout = async () => {
+    await expect(about.locator("p")).toHaveText(originalParagraphs);
+    for (const { label, section } of site.hero.about_links ?? []) {
+      await expect(about.getByRole("link", { name: label, exact: true })).toHaveAttribute("href", `#${section}`);
+    }
+  };
 
   await summon.click();
   await expect(location).toHaveText(rewrittenLocation);
-  await expect(about.locator("p")).toHaveText(originalParagraphs);
+  await checkOriginalAbout();
   await reset.click();
   await expect(location).toHaveText(bio.location!);
 
@@ -320,7 +326,7 @@ test("a contact-only rewrite can be undone or restored by another rewrite", asyn
   await expect(about).toHaveText(rewrittenAbout);
   await expect(location).toHaveText(rewrittenLocation);
   await summon.click();
-  await expect(about.locator("p")).toHaveText(originalParagraphs);
+  await checkOriginalAbout();
   await expect(location).toHaveText(rewrittenLocation);
   await expect(reset).toBeVisible();
 
@@ -340,4 +346,24 @@ test.describe("One file that won't load (#190 M23)", () => {
     await expect(journey.getByRole("alert")).toContainText("content/timeline.yaml");
     await expect(journey.getByRole("button", { name: /retry/i })).toBeVisible();
   });
+});
+
+test("the listening list uses the authored links and loads the player on demand", async ({ page }) => {
+  const tracks = site.music.tracks ?? [];
+  test.skip(!tracks.length || !SECTIONS.some(({ id }) => id === "music"), "no curated music list");
+  await page.goto("/");
+  const links = page.locator("#music .music-tracks a");
+  await expect(links).toHaveCount(tracks.length);
+  for (const [index, track] of tracks.entries()) {
+    await expect(links.nth(index)).toHaveAttribute("href", track.url);
+    await expect(links.nth(index)).toContainText(track.title);
+  }
+  if (site.music.embed) {
+    const frame = page.locator("#music iframe");
+    const disclosure = page.locator("#music summary");
+    await disclosure.scrollIntoViewIfNeeded();
+    await expect(frame).toHaveCount(0);
+    await disclosure.click();
+    await expect(frame).toHaveAttribute("src", site.music.embed);
+  }
 });

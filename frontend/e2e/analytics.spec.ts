@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { CLAUDLOBBY_REPO as REPO } from "../src/content/links";
-import { CLAUDFATHER, FEATURED } from "./site";
+import { CLAUDFATHER } from "./site";
 
 /**
  * Analytics in the production build (#177). Vercel serves the real script
@@ -60,10 +60,10 @@ test("keeps repo clicks specific and never counts website, organization or ancho
   expect(await page.context().cookies()).toEqual([]);
 });
 
-test("the featured ecosystem leads internally without a repository conversion", async ({ page }) => {
-  test.skip(FEATURED !== "claudfather", "the site doesn't feature Claudfather");
+test("the ecosystem listing leads internally without a repository conversion", async ({ page }) => {
+  test.skip(!CLAUDFATHER, "the site doesn't list Claudfather");
   await page.goto("/projects");
-  await page.locator('article.project-featured a[href="/projects/claudfather"]').click();
+  await page.locator('.projects-page a[href="/projects/claudfather"]').click();
   await expect(page).toHaveURL(/\/projects\/claudfather$/);
   expect(await queuedEvents(page)).toEqual([]);
 });

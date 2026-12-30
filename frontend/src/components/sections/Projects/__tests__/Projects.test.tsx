@@ -43,6 +43,22 @@ describe("ProjectList, as the home page's section", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("uses the home order for picks and leaves the complete index in its authored order", () => {
+    const projects = [
+      makeProject({ id: "first", home_order: 2 }),
+      makeProject({ id: "second" }),
+      makeProject({ id: "third", home_order: 1 }),
+    ];
+    useContentStore.setState({ projects, loads: loads("ready") });
+    const home = renderWithProviders(<ProjectList compact limit={6} />);
+    const destinations = () => screen.getAllByRole("link").map((link) => link.getAttribute("href"));
+    expect(destinations()).toEqual(["/projects/third", "/projects/first", "/projects"]);
+    expect(screen.getByRole("link", { name: "all 3 projects" })).toBeInTheDocument();
+    home.unmount();
+    renderWithProviders(<ProjectList />);
+    expect(destinations()).toEqual(["/projects/first", "/projects/second", "/projects/third"]);
+  });
+
   it("shows the featured project, the next three in order, and a link to them all", () => {
     const project = (id: string, featured = false) =>
       makeProject({ id, title: `Project ${id}`, url: `https://${id}.example`, featured });

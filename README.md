@@ -2,9 +2,7 @@
 
 [![CI](https://github.com/chrisrogers37/crog-gg/actions/workflows/ci.yml/badge.svg)](https://github.com/chrisrogers37/crog-gg/actions/workflows/ci.yml)
 
-crog.gg is Chris Rogers's site:
-- **`/` is his page**: who he is, a career timeline, his projects, his music and how to reach him, in one column. Its About section can be rewritten on demand by an AI model, as lore in a different register each time.
-- **`/projects`** lists the projects, with [Claudfather](https://github.com/Claudfather), an ecosystem of tools for AI teams, workflows and knowledge, featured. Its detailed portfolio page explains the family, shows an illustrative workflow and links to [claudfather.ai](https://claudfather.ai) (in private development) and public setup guides. crog.gg remains Chris's personal site.
+Chris Rogers introduces himself at [crog.gg](https://www.crog.gg). His [projects](https://www.crog.gg/projects) include [Claudfather](https://github.com/Claudfather), an ecosystem of tools for AI teams, workflows and knowledge. Its portfolio page shows an illustrative workflow and links to [claudfather.ai](https://claudfather.ai) (in private development) and public setup guides.
 
 For how it's built, and what each content file does, see the [documentation index](documentation/README.md). To work on it, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -16,13 +14,13 @@ For how it's built, and what each content file does, see the [documentation inde
 
 ### The home page (`/`)
 
-- **One column:** a hero with a photo, then About, Journey (a career timeline whose skill bubbles light up as you scroll), Projects (the featured one first), Music (a Spotify embed and links), a photo strip and the contact links. `/about`, where the page lived from #173 until the redesign, redirects here.
+- Tap the portrait to cycle through the photos. After About, the page shows selected projects, songs with listening notes, a career timeline and an email address you can copy. The Spotify player opens on demand. The old `/about` address redirects here.
 - **SUMMON NEW LORE** rewrites the About section (the name at the top, the tagline, the text, and the location in the contact section) with OpenAI's `gpt-5.6-luna` (the `OPENAI_MODEL` environment variable overrides it), told in a randomly picked register each press: a tavern song, a bestiary entry, sworn testimony. The model is told to keep the facts and numbers, and the email and links are put back after every rewrite. **DISPEL ENCHANTMENT** restores the original.
 - **Rate limits** on `/api/regenerate`: a 30 s cooldown, plus daily caps of 30 rewrites per visitor and 300 site-wide. A press rewrites one section, so it uses one of each. An IPv6 /64 counts as one visitor. They're backed by Upstash Redis, and the paid endpoint refuses to run without it (see [Troubleshooting](#troubleshooting)).
 
 ### Projects (`/projects`)
 
-- The featured project first and larger, set off in the site's accent, then a compact card for each other, and a page per project with live GitHub stats and the repo's full README in an expandable section with a separate GitHub source link, fetched through a same-origin proxy that serves public repos only.
+- A single ordered list gives each project a mark, a short description and a link to its page. Standard detail pages can show GitHub stats and a full README through the same-origin proxy for public repositories.
 - **Claudfather's page** (`/projects/claudfather`) has typed copy in `frontend/src/content/claudfather.ts`. Its single website destination record owns the preview/live link and qualification; current product details stay with the product site and repositories. Old `/projects/claudlobby` links redirect, preserving query strings and useful fragments.
 
 ### Under the hood

@@ -4,6 +4,10 @@ Notable changes to crog.gg. The format follows [Keep a Changelog](https://keepac
 
 ## Unreleased
 
+### Changed
+
+- Home now pairs a tappable portrait with a new introduction, selected projects, listening notes, a revised Journey with linked research and a copyable email address. Projects lists eight entries in one place, including Outpost. The individual project designs remain in place.
+
 ### Fixed
 
 - Stalled content requests reach the existing retry or fallback state. Concurrent GitHub reads share a deadline and a request. Back restores keyboard focus on home project links.

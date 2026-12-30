@@ -1,6 +1,9 @@
 # raccoon.fm - playlist tools for Spotify
 id: raccoon
 title: raccoon.fm
+blurb: "keep your Spotify fresh. schedule playlist updates and run custom workflows via the ui or mcp"
+home_order: 3
+mark: /logos/raccoon.svg
 description: |
   find new songs, keep favorites in rotation, and choose how your
   Spotify playlists refresh on your schedule.

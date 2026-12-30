@@ -1,4 +1,4 @@
-import { primary, accent, slate, danger, claudfather, benzo, groundskeeper } from "./src/styles/palette";
+import { primary, accent, slate, danger, claudfather, benzo, groundskeeper, music } from "./src/styles/palette";
 
 /** @type {import('tailwindcss').Config} */
 export default {
@@ -17,6 +17,7 @@ export default {
         claudfather,
         benzo,
         groundskeeper,
+        music,
       },
 
       fontFamily: {

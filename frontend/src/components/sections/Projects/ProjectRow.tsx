@@ -10,18 +10,18 @@ type ProjectRowProps = {
   headingLevel?: 2 | 3;
 };
 
-/**
- * A project as a compact card under the featured one (Chris, 2026-10-03: the
- * old tiles read as generated; 2026-10-04: bare rows looked lost): its name,
- * which opens its page on the site (#196 M43), its whole description, and
- * what it's built with. The whole card takes the click, but the link is named
- * by the project alone.
- */
+/** Keep the whole row clickable while the link is named by its title alone. */
 export function ProjectRow({ project, headingLevel = 3 }: ProjectRowProps) {
   const Heading = `h${headingLevel}` as const;
   return (
-    <li className="card project-row" data-brand={project.brand} style={projectBrandStyle(project.brand)}>
-      <ProjectMark brand={project.brand} icon={project.icon} title={project.title} />
+    <li className="project-row" data-brand={project.brand} style={projectBrandStyle(project.brand)}>
+      {project.mark ? (
+        <span className="project-mark" aria-hidden="true">
+          <img src={project.mark} alt="" width={50} height={50} />
+        </span>
+      ) : (
+        <ProjectMark brand={project.brand} icon={project.icon} title={project.title} />
+      )}
       <div className="project-row-body">
         <div className="project-row-head">
           <Heading className="project-row-title">
@@ -29,19 +29,24 @@ export function ProjectRow({ project, headingLevel = 3 }: ProjectRowProps) {
               {project.title}
             </Link>
           </Heading>
-          {project.status && project.status !== "active" && (
+          {!project.blurb && project.status && project.status !== "active" && (
             <span className="badge project-row-status">{project.status}</span>
           )}
         </div>
-        <p className="project-row-description">{project.description}</p>
-        {project.technologies.length > 0 && (
+        <p className="project-row-description">{project.blurb ?? project.description}</p>
+        {!project.blurb && project.technologies.length > 0 && (
           <p className="project-row-tech">
             <span className="sr-only">{projectLabels.builtWith} </span>
             {project.technologies.join(" · ")}
           </p>
         )}
       </div>
-      <span className="project-row-cue" aria-hidden="true">{projectLabels.view} <span>→</span></span>
+      <span className="project-row-cue" aria-hidden="true">
+        <span className="sr-only">{projectLabels.view}</span>
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
+          <path d="m7 4 6 6-6 6" />
+        </svg>
+      </span>
     </li>
   );
 }

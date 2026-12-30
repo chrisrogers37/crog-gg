@@ -1,6 +1,8 @@
 # Storydump - Instagram Stories from past posts and Google Drive
 id: storydump
 title: Storydump
+blurb: "automatically bring old Instagram feed posts back to life as Stories. or post content on a schedule from Google Drive"
+mark: /logos/storydump.svg
 description: |
   give your Instagram posts another life as Stories. mix in Google Drive
   media, set a schedule, and review with your team on Telegram or the web.

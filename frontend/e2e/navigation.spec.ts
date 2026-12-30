@@ -162,7 +162,7 @@ test.describe("Mobile Menu", () => {
     await expect(page.locator(`#${last.id} h2`)).toBeInViewport();
   });
 
-  test("leaving the home page takes its sections out of the menu", async ({
+  test("the project index has its own contact link and sends home sections back home", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 375, height: 812 });
@@ -175,7 +175,15 @@ test.describe("Mobile Menu", () => {
     await expect(page).toHaveURL(/\/projects$/);
     await page.locator(".nav-hamburger").click();
     await expect(page.locator(".mobile-menu")).toBeVisible();
-    await expect(page.locator('.mobile-menu a[href^="#"]')).toHaveCount(0);
+    const local = page.locator('.mobile-menu a[href^="#"]');
+    await expect(local).toHaveCount(1);
+    await expect(local).toHaveAttribute("href", "#contact");
+    for (const { id } of SECTIONS.filter(({ id }) => id === "music" || id === "journey")) {
+      await expect(page.locator(`.mobile-menu a[href="/#${id}"]`)).toBeVisible();
+    }
+    await local.click();
+    await expect(page).toHaveURL(/\/projects#contact$/);
+    await expect(page.locator("#contact h2")).toBeInViewport();
   });
 
   test("the header's logo stays on one line on a small phone", async ({

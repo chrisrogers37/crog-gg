@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import site from "virtual:site-config";
 import { hasOwnPage } from "../content/ownPages";
@@ -25,6 +27,14 @@ describe("the shipped projects", () => {
     // a project's page names its category.
     expect(projects.length).toBeGreaterThan(0);
     for (const project of projects) expect(project.category, project.id).toMatch(/\S/);
+  });
+
+  it("ship their list artwork and give each home pick a distinct position", () => {
+    const positions = projects.flatMap(({ home_order }) => home_order ?? []);
+    expect(new Set(positions).size).toBe(positions.length);
+    for (const { id, mark } of projects) {
+      if (mark) expect(existsSync(join(__SITE_DIR__, "public", mark)), id).toBe(true);
+    }
   });
 
   it("use a supported brand, a legacy emoji, or a title initial", () => {

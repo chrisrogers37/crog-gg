@@ -14,13 +14,13 @@ export function ImageShowcase({ images: propImages }: ImageShowcaseProps) {
   const loaded = useShowcase();
   const images = propImages ?? loaded ?? [];
 
-  // Don't render if no images or fewer than 3
-  if (images.length < 3) return null;
+  if (images.length < 2) return null;
+  const pair = images.length === 2;
 
   return (
     <div
-      className="image-showcase"
-      tabIndex={0}
+      className={pair ? "image-showcase photo-pair" : "image-showcase"}
+      tabIndex={pair ? undefined : 0}
       role="group"
       aria-label={`Photos of ${site.owner.name}`}
     >
@@ -39,7 +39,7 @@ export function ImageShowcase({ images: propImages }: ImageShowcaseProps) {
                 width={140}
                 height={140}
                 // The .image-showcase-photo widths in ImageShowcase.css.
-                sizes="(max-width: 480px) 80px, (max-width: 768px) 100px, 140px"
+                sizes={pair ? "(max-width: 540px) 48vw, 240px" : "(max-width: 480px) 80px, (max-width: 768px) 100px, 140px"}
                 srcSet={photoSrcSet(image.src)}
                 src={photoSrc(image.src)}
               />

@@ -1,6 +1,8 @@
 # Claudfather, the ecosystem. Current product detail belongs to its owners.
 id: claudfather
 title: Claudfather
+blurb: "the things that build the things. an ecosystem of tools for running your own team of AI agents."
+home_order: 1
 description: run a team of AI workers, give them useful workflows, and keep what they learn.
 url: https://github.com/Claudfather
 brand: claudfather

@@ -72,14 +72,14 @@ describe("HomePage", () => {
     useUIStore.setState({ features: { regenerate: true, github: true } });
   });
 
-  it("leads with the owner: their name, the tagline as the one h1, and two next steps", () => {
+  it("leads with the tagline and two next steps without repeating the header name", () => {
     loaded();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       "i build small things.",
     );
     expect(screen.getByText("and some bigger ones.")).toBeInTheDocument();
-    expect(screen.getAllByText("Ada Example").length).toBeGreaterThan(0);
+    expect(screen.queryByText(site.owner.name)).not.toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Ada Example's profile photo" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: site.hero.labels.projects })).toHaveAttribute(
       "href",
@@ -89,6 +89,22 @@ describe("HomePage", () => {
       "href",
       "#contact",
     );
+  });
+
+  it("honors authored headline lines and cycles through the portraits by keyboard or click", () => {
+    loaded();
+    act(() => useContentStore.setState({
+      bio: { ...BIO, tagline: "a first line\na second line\n\na subtitle" },
+    }));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("a first line\na second line");
+    expect(screen.getByText("a subtitle")).toBeInTheDocument();
+    const next = screen.getByRole("button", { name: /next photo/i });
+    const image = within(next).getByRole("img");
+    const initial = image.getAttribute("src");
+    fireEvent.click(next);
+    expect(image.getAttribute("src")).not.toBe(initial);
+    for (let i = 1; i < site.hero.photos.length; i++) fireEvent.click(next);
+    expect(image.getAttribute("src")).toBe(initial);
   });
 
   it("titles itself with the owner's name when there's no tagline", () => {

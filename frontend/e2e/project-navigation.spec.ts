@@ -56,7 +56,7 @@ for (const { width, height, theme } of [
     if (width === 375) {
       await page.goto("/?return-test");
       await page.getByRole("button", { name: /menu/i }).click();
-      await page.locator('a[href="#projects"]').click();
+      await page.locator('#mobile-navigation a[href="#projects"]').click();
       await expect(page).toHaveURL(/\?return-test#projects$/);
     } else {
       await page.goto("/?return-test#projects");

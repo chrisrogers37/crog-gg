@@ -264,12 +264,15 @@ test.describe("the home page holds still while it loads and scrolls (#247)", () 
     await page.evaluate(() => document.fonts.ready);
 
     await page.evaluate(OBSERVE_SHIFTS);
-    // Down a step at a time, as a reader does, to a screen past the journey.
+    // Scroll past the entries, or to the end when Journey is the final section.
     // Each entry that scrolls in adds its skills to the cloud; above the
     // entries, the cloud grew and pushed the one being read down.
     const past = await page
       .locator("#journey")
-      .evaluate((el) => el.getBoundingClientRect().bottom + window.scrollY + window.innerHeight);
+      .evaluate((el) => Math.min(
+        el.getBoundingClientRect().bottom + window.scrollY + window.innerHeight,
+        document.documentElement.scrollHeight,
+      ));
     for (let step = 0; step < 60; step++) {
       const y = await page.evaluate(() => {
         window.scrollBy(0, 300);
@@ -281,9 +284,10 @@ test.describe("the home page holds still while it loads and scrolls (#247)", () 
     // The last entries' animations, and the bubbles they add.
     await page.waitForTimeout(1000);
 
-    // POSITIVE CONTROL: the scroll went past the journey, so every entry came by.
-    const bottom = await page.locator("#journey").evaluate((el) => el.getBoundingClientRect().bottom);
-    expect(bottom).toBeLessThan(0);
+    // Positive control: the reader scrolled all the way past the last entry,
+    // even when some skills below it are still visible at the end of the page.
+    const last = page.locator("#journey .timeline-entry").last();
+    expect(await last.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThan(0);
     expect(
       await page.evaluate(() => (window as unknown as Record<string, number>).__shift),
     ).toBeLessThan(0.01);

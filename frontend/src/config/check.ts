@@ -179,3 +179,6 @@ export const shareImage = object({
   height: positiveInteger,
   alt: text,
 });
+
+/** A named link in owner-authored copy. */
+export const namedLink = object({ label: text, url: httpsUrl });

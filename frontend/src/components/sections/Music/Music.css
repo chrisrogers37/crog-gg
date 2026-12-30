@@ -1,21 +1,59 @@
-/* The music section's content; the page draws the section (styles/page.css). */
+@reference "../../../index.css";
 
-.music-artist-name {
-  font-weight: 700;
-  color: var(--text-color);
+.music-artist-name { font-weight: 700; color: var(--text-color); }
+.music-notes p { text-wrap: pretty; font-size: 1.05rem; line-height: 1.65; margin-bottom: 1rem; }
+.music-tracks {
+  margin: 1.375rem 0 0.75rem;
+  padding: 0.375rem clamp(14px, 4.6vw, 22px);
+  list-style: none;
+  border-radius: 8px;
+  background: theme(colors.music.vinyl);
+  color: theme(colors.white);
+}
+.music-tracks li + li { border-top: 1px solid color-mix(in srgb, currentColor 26%, transparent); }
+.music-tracks a {
+  color: inherit;
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto 16px;
+  min-height: 55px;
+  gap: 10px;
+  padding-block: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.38;
+}
+.music-tracks a:focus-visible { outline-color: currentColor; }
+.music-tracks small, .track-time {
+  font-size: 0.91rem;
+  font-weight: 400;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
-/* The player's box: its height before it mounts, so nothing moves when it
-   does. */
-.spotify-embed {
+#music .link-row { gap: 0 1.25rem; }
+#music .link-row a, .spotify-embed summary {
+  line-height: 48px;
+  min-height: 48px;
+  min-width: 48px;
+  font-weight: 600;
+}
+#music .link-row a + a, .spotify-embed summary {
+  font-weight: 500;
+  color: var(--text-color-secondary);
+}
+.spotify-embed summary { cursor: pointer; width: fit-content; }
+.spotify-embed summary:hover { color: var(--primary-color); }
+
+/* Reserve the lazy iframe's height as soon as the listener opens the player. */
+.player-frame {
   min-height: 352px;
-  margin-top: 2rem;
+  margin-top: 0.5rem;
   border-radius: 8px;
   background: var(--border-color);
 }
 
-.spotify-embed iframe {
-  display: block;
-  border: 0;
-  border-radius: 8px;
+.player-frame iframe { display: block; border: 0; border-radius: 8px; }
+@media (max-width: 359px) {
+  .music-tracks { padding-inline: 12px; }
+  .music-tracks a { font-size: 0.94rem; gap: 6px; }
 }

@@ -9,7 +9,7 @@ entries:
     domain: bamfunds.com
     start_date: "Nov 2026"
     end_date: present
-    one_liner: building internal AI tools for the firm's corporate teams
+    one_liner: "data platforms, applied AI, and internal applications"
 
   - type: role
     title: data platform lead
@@ -17,7 +17,7 @@ entries:
     domain: artemis.ai
     start_date: "Mar 2026"
     end_date: "Oct 2026"
-    one_liner: led the data platform for blockchain and equities analytics
+    one_liner: "led a small team of analytics engineers and unified the data platform across blockchain, prediction markets, and equities"
     skills:
       - Python
       - SQL
@@ -30,7 +30,7 @@ entries:
     domain: artemis.ai
     start_date: "Nov 2025"
     end_date: "Mar 2026"
-    one_liner: data science and engineering for blockchain and equities analytics
+    one_liner: "blockchain data science and engineering, focused on analyzing and categorizing on-chain stablecoin activity"
     skills:
       - Python
       - SQL
@@ -42,7 +42,7 @@ entries:
     organization: independent
     start_date: "Jul 2025"
     end_date: "Nov 2025"
-    one_liner: left Citadel and went full send on AI. built and broke a lot with Cursor and then Claude. learned a ton
+    one_liner: "full sent it on AI. first with Cursor and then Claude Code. built a lot, broke a lot, and learned a lot. some projects I started are still active today!"
     skills:
       - Python
       - LLMs
@@ -56,7 +56,7 @@ entries:
     domain: citadel.com
     start_date: "Feb 2023"
     end_date: "Jul 2025"
-    one_liner: automated a bunch of analytics workflows. built the unified expense data model that powered the firm's financial reporting
+    one_liner: "built the unified expense data model behind the firm's financial reporting and automated analytics workflows"
     skills:
       - Python
       - SQL
@@ -75,7 +75,7 @@ entries:
     domain: meta.com
     start_date: "Dec 2021"
     end_date: "Feb 2023"
-    one_liner: designed metrics and ran experiments to help recruiting teams figure out what actually mattered
+    one_liner: "designed metrics and ran experiments to measure the effectiveness of recruiting strategies"
     skills:
       - Python
       - SQL
@@ -92,7 +92,7 @@ entries:
     domain: columbia.edu
     start_date: "2020"
     end_date: "2021"
-    one_liner: got halfway through an analytics master's before deciding to join Meta
+    one_liner: "halfway through my master’s, i left to join Meta as a data scientist"
     skills:
       - Python
       - statistical testing
@@ -105,7 +105,10 @@ entries:
     domain: mskcc.org
     start_date: "Dec 2020"
     end_date: "Dec 2021"
-    one_liner: published NLP research and built dashboards that changed how the hospital made decisions
+    one_liner: "built dashboards to support hospital operations. later published research exploring whether NLP could identify potential social risk factors in patient portal messages."
+    link:
+      label: published research
+      url: https://pmc.ncbi.nlm.nih.gov/articles/PMC10476725/
     skills:
       - Python
       - SQL
@@ -121,7 +124,7 @@ entries:
     domain: mskcc.org
     start_date: "Oct 2018"
     end_date: "Dec 2020"
-    one_liner: learned R and Tableau. built out reporting and analytics for clinical operations
+    one_liner: "learned SQL, R, and Tableau while building reports and dashboards for clinical operations"
     skills:
       - SQL
       - R
@@ -133,7 +136,7 @@ entries:
     domain: villagemd.com
     start_date: "Feb 2016"
     end_date: "Oct 2018"
-    one_liner: left chemical engineering and began my dive into data
+    one_liner: "left chemical engineering for my first job in data. got my feet wet with SAS and SQL."
     skills:
       - SAS
       - SQL
@@ -144,7 +147,7 @@ entries:
     domain: cornell.edu
     start_date: "2014"
     end_date: "2015"
-    one_liner: engineering master's, spent going deeper on energy economics and TA'ing chemical processing labs
+    one_liner: "dug deeper into energy economics and worked as a teaching assistant for the capstone chemical engineering labs."
     skills: []
 
   - type: education
@@ -153,7 +156,7 @@ entries:
     domain: cornell.edu
     start_date: "2010"
     end_date: "2014"
-    one_liner: where it all started. go Big Red
+    one_liner: "where it all started. go Big Red!"
     skills: []
 
 # All skills with metadata for the bubble display. Each category's color is a

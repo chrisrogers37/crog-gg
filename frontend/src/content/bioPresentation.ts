@@ -1,7 +1,9 @@
 import type { BioData } from "../types/Bio";
 
 export function splitTagline(tagline = "") {
-  const [headline, ...rest] = tagline.trim().split("\n");
+  // An empty line lets the author set line breaks within the headline.
+  const copy = tagline.trim();
+  const [headline, ...rest] = copy.split(/\n\s*\n/.test(copy) ? /\n\s*\n/ : "\n");
   return { headline, subheading: rest.join(" ") };
 }
 

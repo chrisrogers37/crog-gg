@@ -21,6 +21,8 @@ describe("Navigation", () => {
     expect(pages.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["about", "/"],
       ["projects", "/projects"],
+      [site.sections.find(({ id }) => id === "music")!.label, "#music"],
+      [site.hero.labels.contact, "#contact"],
     ]);
     expect(screen.queryByRole("link", { name: /claudlobby/i })).toBeNull();
   });

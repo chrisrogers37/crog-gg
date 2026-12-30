@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import site from "virtual:site-config";
 import bioYaml from "@site/public/content/bio.yaml?raw";
-import { bioShape } from "../config/contentSchema";
+import timelineYaml from "@site/public/content/timeline.yaml?raw";
+import { splitTagline } from "../content/bioPresentation";
+import { bioShape, timelineShape } from "../config/contentSchema";
 import { parseYaml } from "../utils/contentFile";
 
 /**
@@ -30,4 +32,24 @@ describe("the site's About copy", () => {
       expect(bio.regenerate_invitation).toContain(site.regenerate.labels.button);
     }
   });
+});
+
+it("links phrases that appear in the copy and sections that the site displays", () => {
+  const { subheading } = splitTagline(bio.tagline);
+  const sections = site.sections.map(({ id }) => id);
+  for (const { label, section } of site.hero.tagline_links ?? []) {
+    expect(subheading).toContain(label);
+    expect(sections).toContain(section);
+  }
+  for (const { label, section } of site.hero.about_links ?? []) {
+    expect(bio.about_text).toContain(label);
+    expect(sections).toContain(section);
+  }
+  const timeline = parseYaml(timelineShape, timelineYaml, "content/timeline.yaml");
+  for (const { one_liner, link } of timeline.entries) {
+    if (link) expect(one_liner).toContain(link.label);
+  }
+  for (const { text, link } of site.music.notes ?? []) {
+    if (link) expect(text).toContain(link.label);
+  }
 });

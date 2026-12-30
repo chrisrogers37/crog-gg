@@ -44,12 +44,16 @@ seo:
   about:
     description: Chris Rogers. Data and AI engineering. Side projects, side quests and whatever comes next.
   projects:
-    description: "what i'm working on: Claudfather, my tools for running AI teams, plus Storydump, raccoon.fm, Really Personal Finance, Dead Redux, Groundskeeper and Benzo."
+    description: "what i'm working on: Claudfather, my tools for running AI teams, plus raccoon.fm, Storydump, Benzo, Really Personal Finance, Groundskeeper, Outpost and Dead Redux."
 
 page_copy:
   projects:
     eyebrow: projects
-    heading: what i'm working on
+    heading: what i’m working on
+    subtitle: a few things from my other laptops.
+    archive:
+      label: 30 Day A/Bs (archive)
+      url: https://github.com/chrisrogers37/30-day-abs
     github_link: more on GitHub
   not_found:
     heading: page not found
@@ -61,17 +65,17 @@ page_copy:
 # schema (the Person schema's sameAs). The label is the visible text.
 socials:
   - id: github
-    label: github
+    label: GitHub
     icon: github
     url: https://github.com/chrisrogers37
     show_in: [footer, menu, contact, schema]
   - id: linkedin
-    label: linkedin
+    label: LinkedIn
     icon: linkedin
     url: https://www.linkedin.com/in/chrisrogers37/
     show_in: [footer, menu, contact, schema]
   - id: telegram
-    label: telegram
+    label: Telegram
     icon: telegram
     url: https://t.me/crogcrogcrog
     show_in: [contact]
@@ -81,15 +85,15 @@ socials:
     url: https://instagram.com/cr0g
     show_in: [contact]
   - id: spotify
-    label: spotify
+    label: Spotify
     icon: spotify
     url: https://open.spotify.com/artist/0UotSScPTiSFPmbmjam2jn
-    show_in: [menu, contact, music, schema]
+    show_in: [menu, music, schema]
   - id: instagram-music
     label: "@crogmusic"
     icon: instagram
     url: https://instagram.com/crogmusic
-    show_in: [contact, music]
+    show_in: [music]
 
 footer:
   # The repo this site is built from: the footer links to it as "view source".
@@ -102,17 +106,24 @@ footer:
 sections:
   - id: about
     label: a bit about me
-  - id: journey
-    label: journey
   - id: projects
     label: projects
   - id: music
     label: music
+  - id: journey
+    label: my journey
 
 hero:
-  # Photos in site/public/profile-photos/, without the size suffix: one is
-  # picked at random on each visit. frontend/scripts/photos/make-variants.py
+  # Photos in site/public/profile-photos/, without the size suffix.
+  # Tap the first to cycle through the rest. frontend/scripts/photos/make-variants.py
   # makes the sizes.
+  tagline_links:
+    - { label: data, section: journey }
+    - { label: agents, section: projects }
+    - { label: music, section: music }
+  about_links:
+    - { label: apps i actually use, section: projects }
+    - { label: crog, section: music }
   photos:
     - /profile-photos/photo-1
     - /profile-photos/photo-2
@@ -124,8 +135,7 @@ hero:
     contact: say hey
 
 regenerate:
-  # The button's words. The rewrite is told to leave the label as it is,
-  # since the About text's last line names it.
+  # The button’s words.
   labels:
     button: SUMMON NEW LORE
     busy: WEAVING EPIC SAGA...
@@ -143,12 +153,39 @@ regenerate:
 
 contact:
   heading: connect w/ me
-  text: have a question, or just want to say hey? i'd love to hear from you.
+  text: |-
+    have a question, want to work together, or just want to say hey?
+    i’d love to hear from you.
 
 music:
   # {artist} marks where the artist's name goes.
-  intro: "some music i put out as {artist}. it's been a while, but i'd love to get back to it."
+  intro: "songs by {artist} on Spotify"
   artist: crog
+  notes:
+    - text: "i haven’t been producing as much lately, but i’d love to get back to it."
+    - text: "if you’ve got a few minutes, give Afterglow a listen. it’s probably my favorite song i’ve made."
+      link:
+        label: Afterglow
+        url: https://open.spotify.com/track/1BEyhB6Kut1n5XGyG2hCOC
+    - text: "in my arms is a tribute to Missy, my childhood dog 🥺"
+      link:
+        label: in my arms
+        url: https://open.spotify.com/track/0syYTS1GM0Ry4ttttma7Wm
+    - text: "i’ve got more music and a few DJ sets on SoundCloud."
+      link:
+        label: SoundCloud
+        url: https://soundcloud.com/notcrog
+  tracks:
+    - title: "Afterglow"
+      credit: with Beno
+      duration: "4:35"
+      url: https://open.spotify.com/track/1BEyhB6Kut1n5XGyG2hCOC
+    - title: "in my arms (missy’s song)"
+      duration: "5:30"
+      url: https://open.spotify.com/track/0syYTS1GM0Ry4ttttma7Wm
+    - title: "Appa’s Song"
+      duration: "2:30"
+      url: https://open.spotify.com/track/6BkdDTeg1cVitIe64xHz9w
   # The player. Its origin must be in vercel.json's frame-src. Leave it empty
   # for no player.
   embed: https://open.spotify.com/embed/artist/0UotSScPTiSFPmbmjam2jn?utm_source=generator

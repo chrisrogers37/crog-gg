@@ -3,6 +3,7 @@
 # page links nowhere.
 id: really-personal-finance
 title: Really Personal Finance
+blurb: "see where my money’s going without logging into 5 different bank apps. rpf pulls the data through Plaid and tells me what matters on Telegram. invite only."
 description: |
   know where my money stands without going to look. it pulls in every
   account and tells me what matters on Telegram.
